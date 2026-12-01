@@ -635,6 +635,8 @@ const ExpenseManager = (() => {
                 + (d.hasReceiptSnapshot ? '領収書 ' + d.receiptCount + '枚付き' : '旧下書き・領収書の保存なし') + (d.etcCount ? ' ／ ETC ' + d.etcCount + '件付き' : '') + '</p></div>'
                 + '<div class="draft-actions"><button class="btn btn-secondary" data-draft-action="open" data-index="' + i + '">開く・修正</button>'
                 + (d.receiptCount ? '<button class="btn btn-secondary" data-draft-action="pdf" data-index="' + i + '">領収書PDFを見る</button>' : '')
+                + (d.receiptCount && typeof AppProfile !== 'undefined' && AppProfile.staging
+                    ? '<button type="button" class="btn btn-secondary" data-draft-action="sync" data-index="' + i + '">写真付き下書きをDriveに送る</button>' : '')
                 + '<button class="exp-draft-del" aria-label="この下書きを削除" data-draft-action="delete" data-index="' + i + '">削除</button></div></div>').join('');
             container.onclick = event => {
                 const button = event.target.closest('[data-draft-action]');
@@ -643,6 +645,7 @@ const ExpenseManager = (() => {
                 if (!draft) return;
                 const action = button.dataset.draftAction;
                 if (action === 'delete') deleteDraft(draft.id, draft);
+                else if (action === 'sync') ReceiptPhotoSyncUI.send(draft.id);
                 else ({open:loadDraft,pdf:previewDraftReceipts})[action]?.(draft.id);
             };
         } catch(error) { if (version === _draftRenderVersion) container.textContent = '下書きを読み込めませんでした。ブラウザの保存設定を確認してください。'; }

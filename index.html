@@ -235,7 +235,14 @@
                     <p class="save-hint" id="expDraftSaveHint" role="status">精算書と選んだ領収書・ETCの確認内容をまとめて保存します。</p>
                     <details class="reset-details"><summary>入力をやり直す</summary><button class="btn btn-danger-quiet" onclick="ExpenseManager.clearAll()">精算書の入力をクリア</button></details>
                 </section>
-                <section class="panel-card"><h3 class="card-title">保存した下書き</h3><div id="expDraftList"><p class="empty-msg">下書きはありません</p></div></section>
+                <section class="panel-card"><h3 class="card-title">保存した下書き</h3>
+                    <div id="receiptPhotoSync" hidden>
+                        <h4 class="card-title">領収書の写真を別の端末へ（お試し）</h4>
+                        <p class="section-desc">駐車場だけの下書きが対象です。2台で同じGoogleアカウントに接続してください。試用には架空の領収書を使ってください。</p>
+                        <button type="button" class="btn btn-secondary" id="receiptSyncFind">Driveの下書きを探す</button>
+                        <p class="section-desc" id="receiptSyncStatus" role="status"></p>
+                        <ul id="receiptSyncCandidates"></ul>
+                    </div><div id="expDraftList"><p class="empty-msg">下書きはありません</p></div></section>
             </aside></div>
             </div>
         </div>
@@ -465,10 +472,10 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=20261122-draft-delete-1"></script>
+    <script src="expense/expense-draft-store.js?v=20261201-photo-sync-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261122-receipt-review-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261122-receipt-review-1"></script>
+    <script src="expense/expense-manager.js?v=20261201-photo-sync-1"></script>
     <script src="expense/expense-pdf.js?v=20261019-7"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -552,6 +559,9 @@
     <script src="shared/backup-store.js?v=20261117-3"></script>
     <script src="shared/drive-graph.js?v=20261019-15"></script>
     <script src="shared/drive-transfer.js?v=20261122-safety-1"></script>
+    <script src="expense/receipt-photo-sync.js?v=20261201-photo-sync-1"></script>
+    <script src="expense/receipt-photo-drive.js?v=20261201-photo-sync-1"></script>
+    <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>

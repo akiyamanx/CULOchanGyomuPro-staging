@@ -12,7 +12,7 @@
 // 本番とお試し版(/CULOchanGyomuPro-staging/)は同じオリジンでCache Storageを共有するため、名前で分ける
 const IS_STAGING = /^\/CULOchanGyomuPro-staging\//.test((self.location && self.location.pathname) || '');
 const CACHE_PREFIX = IS_STAGING ? 'gyomupro-stg-' : 'gyomupro-';
-const CACHE_NAME = CACHE_PREFIX + (IS_STAGING ? 'v118' : 'v82');
+const CACHE_NAME = CACHE_PREFIX + (IS_STAGING ? 'v119' : 'v82');
 // 自分(本番/お試し版)のキャッシュだけを古い版の掃除対象にする。相手側のキャッシュは消さない
 function ownCache(name) {
     if (IS_STAGING) return name.startsWith('gyomupro-stg-');
@@ -51,6 +51,9 @@ const ASSETS = [
     './expense/xlsx-lite.js',
     './shared/pdf-renderer.js',
     './expense/expense-draft-store.js',
+    './expense/receipt-photo-sync.js',
+    './expense/receipt-photo-drive.js',
+    './expense/receipt-photo-sync-ui.js',
     './expense/expense-draft-receipts.js',
     './expense/visit-picker.js',
     './expense/expense-manager.js',

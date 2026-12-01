@@ -101,11 +101,27 @@ const ExpenseDraftStore = (() => {
             };
         });
     }
+    // A single transaction keeps a concurrent tap on either tab from adding/replacing a draft twice.
+    async function importPhotoSnapshot(draft, version) {
+        let outcome='added';
+        await write((tx,abort)=>{
+            const records=tx.objectStore('drafts'), request=records.get(draft.id);
+            request.onsuccess=()=>{
+                try {
+                    const current=request.result || (/^[0-9]+$/.test(draft.id) && legacy().find(row=>row.id===Number(draft.id)));
+                    if(current){outcome=current.photoSyncVersion===version?'duplicate':'conflict';return;}
+                    const saved={...draft,photoSyncVersion:version};
+                    records.add(saved);tx.objectStore('summaries').add(summary(saved));
+                } catch(error) {abort(error);}
+            };
+        });
+        return outcome;
+    }
     async function replaceAll(drafts) {
         await write(tx => {
             tx.objectStore('drafts').clear(); tx.objectStore('summaries').clear();
             drafts.forEach(draft => { tx.objectStore('drafts').put(draft); tx.objectStore('summaries').put(summary(draft)); });
         });
     }
-    return {list,get,save,remove,exportAll:()=>read('drafts'),replaceAll};
+    return {list,get,save,remove,importPhotoSnapshot,exportAll:()=>read('drafts'),replaceAll};
 })();
