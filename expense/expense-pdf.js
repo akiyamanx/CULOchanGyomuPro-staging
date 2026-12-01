@@ -181,14 +181,20 @@ const ExpensePdf = (() => {
 
     async function generate() {
         if (busy) return;
-        try { if (typeof EtcWorkflow !== 'undefined') EtcWorkflow.assertSynced(); }
+        let staleMileageRows = new Map();
+        try { if (typeof EtcWorkflow !== 'undefined') staleMileageRows = EtcWorkflow.assertSynced(); }
         catch(error) { alert(error.message); return; }
         const header = ExpenseManager.getHeaderData();
-        const rows = ExpenseManager.getClaimRows();
+        const claimRows = ExpenseManager.getClaimRows();
         if (!header.submitDate) { alert('提出日を入力してください'); return; }
-        if (rows.some(row => (row.distance || row.highway || row.parking || row.other || row.ship || row.train || row.air || row.hotel) && !row.date)) {
+        if (claimRows.some(row => (row.distance || row.highway || row.parking || row.other || row.ship || row.train || row.air || row.hotel) && !row.date)) {
             alert('金額・距離がある明細には利用日を入力してください'); return;
         }
+        const reviewOnly = staleMileageRows.size > 0;
+        if (reviewOnly && !confirm('訪問順や距離の再確認が必要です：' + [...new Set(staleMileageRows.values())].join('、')
+            + '\n該当日の走行距離・距離分の金額を除き、駐車場代などを確認用PDFにしますか？ 提出用PDFは距離を確認し直してから出力してください。')) return;
+        const rows = reviewOnly ? claimRows.map((row,index) => staleMileageRows.has(index)
+            ? {...row, distance:'', gasCost:''} : row) : claimRows;
         busy = true;
         AppCore.showLoading('精算書PDF生成中...');
         try {
@@ -201,6 +207,12 @@ const ExpensePdf = (() => {
                 const pageRows = rows.slice(page * 6, page * 6 + 6);
                 // 自動生成した行先はこのページの訪問順で会社名・住所をそれぞれ連結。
                 const dom = _buildPdfDom(pageHeader(header, rows, pageRows), pageRows);
+                if (reviewOnly) {
+                    const warning = document.createElement('p');
+                    warning.style.cssText = 'margin:0 0 8px;font-weight:bold;color:#8b2020;';
+                    warning.textContent = '確認用・提出不可（未確認の走行距離・金額を除外）';
+                    dom.prepend(warning);
+                }
                 const footer = document.createElement('div');
                 footer.style.cssText = 'margin-top:8px;display:flex;justify-content:space-between;font-size:12px;';
                 footer.textContent = (pages > 1 ? '表内はこのページの合計 ／ ' : '')
@@ -209,7 +221,7 @@ const ExpensePdf = (() => {
                 await PdfRenderer.addPage(pdf, dom);
                 dom.remove();
             }
-            pdf.save('交通費精算_' + header.submitDate.replace(/-/g, '') + '.pdf');
+            pdf.save((reviewOnly ? '確認用_交通費精算_' : '交通費精算_') + header.submitDate.replace(/-/g, '') + '.pdf');
         } catch (error) {
             console.error('[ExpensePdf]', error);
             alert('PDF生成に失敗しました\n' + error.message);

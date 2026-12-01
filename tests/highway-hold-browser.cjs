@@ -74,7 +74,41 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>ExpenseManager.blocksEtcSubmission('2026-11-02')),false);
   await page.locator('#expDraftSave').click();
   await page.waitForFunction(async()=>{const rows=await ExpenseDraftStore.list();return rows.length===1&&rows[0].highwayHoldCount===0;});
-  await ctx.close();console.log('PASS viewport '+viewport.width+': hold, PDF data, IndexedDB reload, excluded, release without duplicate');
+  // Start with real ETC calculations and a genuine reflection into the expense row.
+  await page.evaluate(async()=>{
+   const date='2026-11-02';
+   const day={date,stops:[{id:'home_start',name:'架空拠点',address:'架空住所',job:'hq'},{id:'visit',name:'試験企業',address:'架空訪問先',job:'hq'}],legs:[{id:'leg1',fromId:'home_start',toId:'visit',label:'架空拠点 → 試験企業',distanceOwner:'hq',km:89}]};
+   const rec={id:'sample-trip',date,amount:1730,owner:'hq',legId:'leg1',claimAmount:1730,
+      visitCompany:'試験企業',machineName:'架空機種',purpose:'点検'};
+   EtcJourney.confirm(rec,day);
+   const evidence={records:[rec],days:{[date]:day},selectedDate:date};
+   EtcWorkflow.load(evidence);
+   await document.getElementById('etcReflect').onclick();
+   window.fixtureEvidence=evidence;
+  });
+  await status.selectOption('hold');
+  assert.equal(await row.locator('.exp-highway-count').inputValue(),'1');
+  await page.evaluate(()=>{
+   // The same persisted marker used when the route plan changes.
+   window.fixtureEvidence.days['2026-11-02'].planChanged=true;
+   EtcWorkflow.load(window.fixtureEvidence);
+  });
+  const preview=await page.evaluate(async()=>{
+   const seen=[];
+   window.jspdf={jsPDF:class {save(filename){seen.push(filename);}}};
+   const restore=PdfRenderer.addPage;
+   PdfRenderer.addPage=async(_,el)=>seen.push(el.innerText);
+   try{await ExpensePdf.generate();return seen;}finally{PdfRenderer.addPage=restore;}
+  });
+  assert.match(preview[0],/確認用・提出不可/);
+  assert.match(preview[0],/総合計: 500円/);
+  assert.doesNotMatch(preview[0],/89キロ|1730円/);
+  assert.match(preview[1],/^確認用_交通費精算_/);
+  assert.equal(await row.locator('.exp-distance').inputValue(),'89');
+  await status.selectOption('claim');
+  await page.evaluate(()=>ExpensePdf.generate());
+  assert.match(alerts.at(-1),/反映し直してください/);
+  await ctx.close();console.log('PASS viewport '+viewport.width+': hold, PDF data, IndexedDB reload, excluded, release, stale ETC route');
  }
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
