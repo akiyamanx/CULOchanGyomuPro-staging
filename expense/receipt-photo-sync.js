@@ -13,7 +13,7 @@ const ReceiptPhotoSync = (() => {
     function metadata(d) {
         guard(d && idPattern.test(d.id) && Number.isSafeInteger(d.createdAt) && Number.isSafeInteger(d.updatedAt) && d.createdAt>0 && d.updatedAt>=d.createdAt,'下書きの保存情報が不正です。');
         guard(!d.etcEvidence?.records?.length && Array.isArray(d.rows) && d.rows.length>0 && d.rows.length<=100 &&
-            !d.rows.some(r=>charges.some(k=>r[k] && String(r[k])!=='0') || r.etcKeys?.length || r.etcEntries?.length),'お試し版は駐車場だけの下書きが対象です。');
+            !d.rows.some(r=>charges.some(k=>r[k] && String(r[k])!=='0') || r.etcKeys?.length || r.etcEntries?.length || r.highwayReview),'お試し版は駐車場だけの下書きが対象です。');
         return {id:String(d.id),createdAt:d.createdAt,updatedAt:d.updatedAt,version:2,
             ...fields(d,['date','submitDate','ssName','employeeName','destCompany','destAddress','destination']),
             rows:d.rows.map(row=> {

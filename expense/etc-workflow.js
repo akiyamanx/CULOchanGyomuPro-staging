@@ -240,6 +240,7 @@ const EtcWorkflow = (() => {
     }
     async function preview() {
         await capture();const d=day();if(!d||d.planChanged)throw new Error('訪問順を確認してください。');
+        if(ExpenseManager.blocksEtcSubmission(d.date))throw new Error(d.date+' の高速代は保留または対象外です。明細は残っていますが、提出用PDFにはできません。');
         const total=EtcJourney.totals(state.records,d);if(!total.accepted.length)throw new Error('本部に提出する明細を確認して確定してください。');
         if(total.pending&&!confirm('要確認 '+total.pending+'件を除き、本部の確定分だけPDFにしますか？'))return;
         const items=total.accepted.map(r=>({...r,captionLines:['日付：'+r.date+' '+r.time,'区間：'+(r.legId==='shared'?'共通区間':d.legs.find(l=>l.id===r.legId).label),'訪問先：'+r.visitCompany,'目的：'+r.machineName+'・'+r.purpose,...(r.claimAmount!==r.amount?['本部提出額：'+r.claimAmount+'円（証明書 '+r.amount+'円）']:[]),...(r.note?['メモ：'+r.note]:[])]}));

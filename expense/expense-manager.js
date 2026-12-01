@@ -8,9 +8,38 @@
 // 依存: app-core.js
 // ==========================================
 
+// Keep actual tolls, the decision, and the claim amount separate.
+const HighwayReview = (() => {
+    function status(review) {
+        const value = review?.status;
+        if (value === 'excluded') return 'excluded';
+        if (value === 'hold' || (value && value !== 'claim')) return 'hold';
+        return 'claim';
+    }
+    function forClaim(row) {
+        const {highwayReview, ...claim} = row;
+        return status(highwayReview) === 'claim' ? claim : {...claim, highway:'',highwayCount:''};
+    }
+    function pack(row) {
+        if (status(row.highwayReview) === 'claim') return row;
+        return {...forClaim(row), highwayReview:{...row.highwayReview, amount:row.highway, count:row.highwayCount}};
+    }
+    function unpack(row) {
+        const {highwayReview, ...base} = row;
+        if (!highwayReview) return row;
+        const {amount,count,...review} = highwayReview;
+        return {...base, highway:amount ?? base.highway, highwayCount:count ?? base.highwayCount, highwayReview:review};
+    }
+    function dayBlocked(rows,date) {
+        return rows.some(r=>r.date===date && status(r.highwayReview)!=='claim');
+    }
+    return {status,forClaim,pack,unpack,dayBlocked};
+})();
+
 const ExpenseManager = (() => {
     let _rowCount = 0;
     const acceptedDates = new WeakMap();
+    let _draftHolds = [];
     let _draftBusy = false, _draftRenderVersion = 0, _parkingBusy = false;
     let _activeDraft = null;
 
@@ -71,6 +100,12 @@ const ExpenseManager = (() => {
             + '<div class="exp-fg exp-fg-sm"><label>枚数</label>'
             + '<input type="number" class="exp-input exp-highway-count" placeholder="8"></div>'
             + '</div>'
+            + '<div class="exp-toll-review">'
+            + '<label for="' + row.id + '-toll-status">高速代の扱い</label>'
+            + '<select id="' + row.id + '-toll-status" class="exp-input exp-toll-status"><option value="claim">請求に入れる</option><option value="hold">保留（確認待ち）</option><option value="excluded">対象外</option></select>'
+            + '<div class="exp-toll-reason-wrap" hidden><label for="' + row.id + '-toll-reason">理由・確認メモ</label>'
+            + '<input type="text" maxlength="200" class="exp-input exp-toll-reason" id="' + row.id + '-toll-reason" placeholder="例：高速代の請求条件を確認中"></div>'
+            + '<p class="exp-toll-note section-desc" hidden>実費と明細を残し、請求合計と提出用PDFから除外します。残すには下書きを保存してください。</p></div>'
             + '<div class="exp-form-row">'
             + '<div class="exp-fg"><label>駐車場代</label><input type="number" min="0" class="exp-input exp-parking" onchange="ExpenseManager.recalculate()"></div>'
             + '</div><details class="expense-extra"><summary>その他の交通費・宿泊費</summary><div class="exp-form-row">'
@@ -107,6 +142,8 @@ const ExpenseManager = (() => {
                 label.htmlFor = input.id;
             }
         });
+        row.querySelector('.exp-toll-status').addEventListener('change', recalculate);
+        row.querySelector('.exp-toll-reason').addEventListener('input', renderHighwayHolds);
         _updateRowNumbers();
         return row;
     }
@@ -149,11 +186,48 @@ const ExpenseManager = (() => {
         return value.split(/[,、，]/).reduce((sum, v) => sum + (parseInt(v.trim()) || 0), 0);
     }
 
+    function rowHighwayReview(row) {
+        const status = row.querySelector('.exp-toll-status')?.value || 'claim';
+        const reason = row.querySelector('.exp-toll-reason')?.value?.trim() || '';
+        return status === 'claim' && !reason ? undefined : {status,reason};
+    }
+
+    function renderHighwayHolds() {
+        const panel = document.getElementById('expHighwayHolds');
+        if (!panel) return;
+        const list = document.getElementById('expHighwayHoldList');
+        const current = Array.from(document.querySelectorAll('.exp-row')).filter(row=>HighwayReview.status(rowHighwayReview(row))==='hold');
+        const saved = _draftHolds.filter(d=>d.id!==_activeDraft?.id && d.highwayHoldCount);
+        const count = current.length + saved.reduce((n,d)=>n+d.highwayHoldCount,0);
+        panel.hidden = count === 0;
+        document.getElementById('expHighwayHoldCount').textContent = '確認待ち（' + count + '件）';
+        list.replaceChildren();
+        const append = (label,action)=>{
+            const b=document.createElement('button');
+            b.type='button'; b.className='btn btn-secondary'; b.textContent=label; b.addEventListener('click',action); list.append(b);
+        };
+        current.forEach(row=>{
+            const date=_rowDate(row) || '利用日未入力';
+            const amount=_parseHighway(row.querySelector('.exp-highway').value);
+            const reason=rowHighwayReview(row)?.reason;
+            append(date+'　高速代 '+amount.toLocaleString()+'円'+(reason?'｜'+reason:''),()=>{
+                const field=row.querySelector('.exp-toll-status');
+                field.scrollIntoView({block:'center'});
+                field.focus({preventScroll:true});
+            });
+        });
+        saved.forEach(d=>append((d.destCompany||d.date||'保存済み下書き')+'｜確認待ち '+d.highwayHoldCount+'件',()=>loadDraft(d.id)));
+    }
+
     function recalculate() {
         let grandTotal = 0;
         document.querySelectorAll('.exp-row').forEach(row => {
             const gas = parseInt(row.querySelector('.exp-gas').value) || 0;
-            const highway = _parseHighway(row.querySelector('.exp-highway').value);
+            const status = HighwayReview.status(rowHighwayReview(row));
+            const highway = status === 'claim' ? _parseHighway(row.querySelector('.exp-highway').value) : 0;
+            const reason = row.querySelector('.exp-toll-reason-wrap'), note = row.querySelector('.exp-toll-note');
+            if (reason) reason.hidden = status === 'claim';
+            if (note) note.hidden = status === 'claim';
             const parking = parseInt(row.querySelector('.exp-parking').value) || 0;
             const other = parseInt(row.querySelector('.exp-other').value) || 0;
             const ship = parseInt(row.querySelector('.exp-ship').value) || 0;
@@ -167,6 +241,7 @@ const ExpenseManager = (() => {
         });
         const grandEl = document.getElementById('expGrandTotal');
         if (grandEl) grandEl.textContent = '¥' + grandTotal.toLocaleString();
+        renderHighwayHolds();
         if (typeof ExpenseDraftReceipts !== 'undefined') ExpenseDraftReceipts.updateHint?.();
     }
 
@@ -203,6 +278,7 @@ const ExpenseManager = (() => {
                 gasCost: row.querySelector('.exp-gas').value,
                 highway: row.querySelector('.exp-highway').value,
                 highwayCount: row.querySelector('.exp-highway-count').value,
+                ...(rowHighwayReview(row) ? {highwayReview:rowHighwayReview(row)} : {}),
                 other: row.querySelector('.exp-other').value,
                 ship: row.querySelector('.exp-ship').value,
                 train: row.querySelector('.exp-train').value,
@@ -272,6 +348,7 @@ const ExpenseManager = (() => {
         }
         setRowDate(row,date);
         if (panel) panel.hidden = true;
+        renderHighwayHolds();
         if (typeof ExpenseDraftReceipts !== 'undefined') ExpenseDraftReceipts.updateHint?.();
     }
 
@@ -586,6 +663,7 @@ const ExpenseManager = (() => {
     // ==========================================
     function selectDraftForEditing(draft) {
         _activeDraft = draft && {id:draft.id, createdAt:draft.createdAt || Number(draft.id) || 0, updatedAt:draft.updatedAt || 0};
+        renderHighwayHolds();
         const save = document.getElementById('expDraftSave');
         const copy = document.getElementById('expDraftCopy');
         const hint = document.getElementById('expDraftSaveHint');
@@ -604,11 +682,13 @@ const ExpenseManager = (() => {
             const header = getHeaderData();
             const previous = options.asCopy ? null : _activeDraft;
             const now = Math.max(Date.now(), (previous?.updatedAt || 0) + 1);
+            const rows = getRowsData();
+            if (rows.some(r=>HighwayReview.status(r.highwayReview)!=='claim' && !r.date)) throw new Error('保留・対象外の高速代には利用日を入れてください。');
             const draft = {
                 id: previous?.id ?? ('draft_' + now + '_' + Math.random().toString(36).slice(2,9)),
                 createdAt: previous?.createdAt || now, updatedAt: now, version: 2, date: new Date(now).toLocaleString('ja-JP'),
                 ...header, destination: header.destCompany || header.destAddress,
-                rows: getRowsData(), parkingReceipts, etcEvidence
+                rows: rows.map(HighwayReview.pack), parkingReceipts, etcEvidence
             };
             await ExpenseDraftStore.save(draft, previous);
             selectDraftForEditing(draft);
@@ -628,6 +708,8 @@ const ExpenseManager = (() => {
         try {
             const drafts = await ExpenseDraftStore.list();
             if (version !== _draftRenderVersion) return;
+            _draftHolds = drafts;
+            renderHighwayHolds();
             if (!drafts.length) { container.innerHTML = '<p class="empty-msg">下書きはありません</p>'; return; }
             container.innerHTML = drafts.map((d,i) => '<div class="exp-draft-item"><div class="exp-draft-copy">'
                 + '<strong class="exp-draft-title">' + _escHtml(d.destCompany || '（行先未入力）') + '</strong>'
@@ -677,7 +759,8 @@ const ExpenseManager = (() => {
         if (container) container.innerHTML = '';
         _rowCount = 0;
         if (draft.rows && draft.rows.length > 0) {
-            draft.rows.forEach(rd => {
+            draft.rows.forEach(savedRow => {
+                const rd = HighwayReview.unpack(savedRow);
                 addRow();
                 const row = document.getElementById('expRow-' + _rowCount);
                 if (!row) return;
@@ -699,6 +782,8 @@ const ExpenseManager = (() => {
                 row.querySelector('.exp-gas').value = rd.gasCost || '';
                 row.querySelector('.exp-highway').value = rd.highway || '';
                 row.querySelector('.exp-highway-count').value = rd.highwayCount || '';
+                row.querySelector('.exp-toll-status').value = HighwayReview.status(rd.highwayReview);
+                row.querySelector('.exp-toll-reason').value = rd.highwayReview?.reason || '';
                 row.querySelector('.exp-other').value = rd.other || '';
                 row.querySelector('.exp-ship').value = rd.ship || '';
                 row.querySelector('.exp-train').value = rd.train || '';
@@ -870,7 +955,8 @@ const ExpenseManager = (() => {
     return {
         init, addRow, deleteRow, onDistanceChange, recalculate, isBusy:()=>_draftBusy,
         onRowDateChange, reviewRowImports, getOrCreateDateRow, reviewEtcRecords, applyEtcRecords, syncParking, reflectParkingMonth, previewParkingReflection, showReflectedParking, applyRoute, reflectRouteAndParking, applyEtcDay,
-        getHeaderData, getRowsData, parseHighway, calcGasCost,
+        getHeaderData, getRowsData, getClaimRows:()=>getRowsData().map(HighwayReview.forClaim),
+        blocksEtcSubmission:date=>HighwayReview.dayBlocked(getRowsData(), date), parseHighway, calcGasCost,
         saveDraft, loadDraft, deleteDraft, renderDraftList, previewDraftReceipts, clearAll,
         trimToCity: _trimToCity,
         togglePickerAll, applyPicker, closePicker, openVisitPicker

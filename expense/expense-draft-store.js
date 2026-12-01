@@ -25,6 +25,7 @@ const ExpenseDraftStore = (() => {
         return {id:draft.id,date:draft.date,createdAt:draft.createdAt || Number(draft.id) || 0,
             updatedAt:draft.updatedAt || 0,
             destCompany:draft.destCompany || draft.destination || '',
+            highwayHoldCount:(Array.isArray(draft.rows) ? draft.rows : []).filter(r=>r.highwayReview?.status==='hold').length,
             receiptCount:draft.parkingReceipts?.items?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
     }
     async function read(store,id) {

@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 async function fixture() {
     const el = {};
-    const get = id => ["expenseRows","draftReceiptCards","draftReceiptHint","draftReceiptReview"].includes(id) ? null : el[id] ??= {value:'',addEventListener(){},scrollIntoView(){}};
+    const get = id => ["expenseRows","draftReceiptCards","draftReceiptHint","draftReceiptReview","expHighwayHolds"].includes(id) ? null : el[id] ??= {value:'',addEventListener(){},scrollIntoView(){}};
     const draft = {id:'draft-a',destCompany:'架空A社',rows:[],createdAt:1,updatedAt:1,
         etcEvidence:{records:[{id:'draft-trip',date:'2026-11-21',amount:800}],days:{},selectedDate:'2026-11-21'}};
     const live = {records:[{id:'live-trip',date:'2026-11-07',amount:1200}],days:{},selectedDate:'2026-11-07'};
@@ -124,4 +124,11 @@ test('非表示の下書きの削除・取消・保存先エラーは編集中�
     assert.equal(get('expDestCompany').value,'編集中');
     assert.equal(get('draftReceiptSource').value,'loaded');
     assert.equal((await etc.captureForDraft()).records[0].id,'draft-trip');
+});
+
+test('精算行の高速代が保留なら、ETC側で確定済みでも提出用PDFは開かない',async()=>{
+    const {manager,etc,draft}=await fixture();
+    await manager.loadDraft(draft.id);
+    manager.blocksEtcSubmission=date=>date===draft.etcEvidence.selectedDate;
+    await assert.rejects(etc.preview(),/保留または対象外.*提出用PDF/);
 });

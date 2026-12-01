@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="styles/common.css">
     <link rel="stylesheet" href="styles/receipt.css?v=20261019-2">
-    <link rel="stylesheet" href="styles/expense.css?v=20261122-receipt-review-1">
+    <link rel="stylesheet" href="styles/expense.css?v=20261201-highway-hold-1">
     <!-- v2.0追加 - 駐車場利用明細スタイル -->
     <link rel="stylesheet" href="styles/parking.css">
     <link rel="stylesheet" href="styles/parking-workflow.css?v=20261121-3">
@@ -213,6 +213,7 @@
                 </div>
             </section>
             <section class="panel-card"><div class="section-heading"><h4 class="card-title">日別の交通費</h4><span class="summary-note">利用日ごとに1件</span></div>
+                <details id="expHighwayHolds" class="exp-toll-queue" hidden><summary id="expHighwayHoldCount">確認待ち（0件）</summary><p class="section-desc">保留した高速代。選ぶと該当の行や下書きが開きます。</p><div id="expHighwayHoldList"></div></details>
                 <div id="expenseRows"></div><button class="btn btn-secondary" onclick="ExpenseManager.addRow()">＋ 別の日の明細を追加</button>
             </section>
             <section class="panel-card" id="loadedDraftReceipts" hidden>
@@ -225,7 +226,7 @@
             </div><aside class="expense-finish" aria-label="精算の仕上げ">
                 <h3 class="section-title expense-divider" id="expenseFinishTitle" tabindex="-1"><span>3</span> 保存・PDF出力</h3>
                 <section class="panel-card finish-card" aria-labelledby="expenseFinishTitle">
-                    <div class="exp-total-display"><div class="exp-total-label">精算する合計</div><div class="exp-total-amount" id="expGrandTotal">¥0</div><p class="section-desc">入力中のすべての明細の合計</p></div>
+                    <div class="exp-total-display"><div class="exp-total-label">精算する合計</div><div class="exp-total-amount" id="expGrandTotal">¥0</div><p class="section-desc">保留・対象外の高速代を除いた合計</p></div>
                     <button class="btn btn-primary" onclick="ExpensePdf.generate()">精算書をPDFにする</button>
                     <label class="draft-choice">下書きに付ける領収書<select id="draftReceiptSource" onchange="ExpenseDraftReceipts.updateHint()"><option value="current">駐車場欄で選んだ分</option><option value="loaded" id="draftReceiptLoadedOption" disabled>読み込んだ下書きの分</option><option value="none">領収書を付けない</option></select></label>
                     <p id="draftReceiptHint" class="save-hint" role="status"></p>
@@ -472,11 +473,11 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=20261201-photo-sync-1"></script>
+    <script src="expense/expense-draft-store.js?v=20261201-highway-hold-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261122-receipt-review-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261201-photo-sync-1"></script>
-    <script src="expense/expense-pdf.js?v=20261019-7"></script>
+    <script src="expense/expense-manager.js?v=20261201-highway-hold-1"></script>
+    <script src="expense/expense-pdf.js?v=20261201-highway-hold-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
     <script src="expense/parking-idb.js?v=20261019-15"></script>
@@ -553,13 +554,13 @@
     <script src="expense/etc-store.js?v=20261019-7"></script>
     <script src="expense/etc-reader.js?v=20261019-7"></script>
     <script src="expense/etc-view.js?v=20261031-2"></script>
-    <script src="expense/etc-workflow.js?v=20261122-draft-etc-guard-1"></script>
+    <script src="expense/etc-workflow.js?v=20261201-highway-hold-1"></script>
     <script src="shared/workflow-ui.js?v=20261120-expense-1"></script>
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>
     <script src="shared/drive-graph.js?v=20261019-15"></script>
     <script src="shared/drive-transfer.js?v=20261122-safety-1"></script>
-    <script src="expense/receipt-photo-sync.js?v=20261201-photo-sync-1"></script>
+    <script src="expense/receipt-photo-sync.js?v=20261201-highway-hold-1"></script>
     <script src="expense/receipt-photo-drive.js?v=20261201-photo-sync-1"></script>
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>

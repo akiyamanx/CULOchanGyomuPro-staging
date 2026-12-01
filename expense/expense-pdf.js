@@ -184,7 +184,7 @@ const ExpensePdf = (() => {
         try { if (typeof EtcWorkflow !== 'undefined') EtcWorkflow.assertSynced(); }
         catch(error) { alert(error.message); return; }
         const header = ExpenseManager.getHeaderData();
-        const rows = ExpenseManager.getRowsData();
+        const rows = ExpenseManager.getClaimRows();
         if (!header.submitDate) { alert('提出日を入力してください'); return; }
         if (rows.some(row => (row.distance || row.highway || row.parking || row.other || row.ship || row.train || row.air || row.hotel) && !row.date)) {
             alert('金額・距離がある明細には利用日を入力してください'); return;
@@ -230,7 +230,7 @@ const ExpensePdf = (() => {
     function preview() {
         const old = document.getElementById('expensePdfPreview');
         if (old) old.remove();
-        const rows = ExpenseManager.getRowsData();
+        const rows = ExpenseManager.getClaimRows();
         const pageRows = rows.slice(0, 6);
         const dom = _buildPdfDom(pageHeader(ExpenseManager.getHeaderData(), rows, pageRows), pageRows);
         dom.style.position = 'relative'; dom.style.left = '0';
