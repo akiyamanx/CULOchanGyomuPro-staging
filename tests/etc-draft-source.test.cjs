@@ -19,6 +19,7 @@ async function fixture() {
         document:{getElementById:get,querySelectorAll:()=>[]},alert:text=>alerts.push(text),confirm:text=>{confirms.push(text);return allow;},
         setTimeout,clearTimeout,structuredClone,
         EtcStore:{read:async()=>structuredClone(live),save:async()=>{}},
+        AppProfile:{staging:false},
         EtcView:{mount(){},options(){},trip(){},records(){},totals(){}},
         DataStorage:{getCustomersForWorkspace:()=>[],getRoutes:()=>[]},
         ExpenseDraftStore:{get:async id=>records.get(id),list:async()=>[],save:async d=>records.set(d.id,d),remove:async id=>{if(removeFails)throw new Error('保存先のエラー');records.delete(id);}},
@@ -27,7 +28,7 @@ async function fixture() {
         window:{jspdf:{jsPDF:class {save(filename){output.push(filename);}}}},
         PdfRenderer:{addPage:async(_pdf,dom)=>output.push(dom)}
     });
-    for (const f of ['expense-import','etc-journey','expense-manager','etc-workflow','expense-draft-receipts'])
+    for (const f of ['expense-import','etc-journey','expense-manager','etc-proof-sync','etc-workflow','expense-draft-receipts'])
         vm.runInContext(fs.readFileSync(require.resolve('../expense/'+f+'.js'),'utf8'),ctx);
     const [manager,etc,journey]=vm.runInContext('[ExpenseManager,EtcWorkflow,EtcJourney]',ctx);
     const date=draft.etcEvidence.selectedDate;

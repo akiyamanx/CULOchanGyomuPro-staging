@@ -9,8 +9,8 @@ const EtcView = (() => {
     function provText(day,i,key) {const t=EtcJourney.provisionalLabel(day,i,key);return t?'仮 '+e(t)+'（照合だけに使用）':'';}
     function provisional(day) {document.querySelectorAll('#etcTrip [data-prov-index]').forEach(span=>{span.innerHTML=provText(day,Number(span.dataset.provIndex),span.dataset.provKey);});}
     function mount() {
-        document.getElementById('etcWorkflow').innerHTML='<p class="section-desc">月まとめPDFから1日ずつ確認。寄り道がある日も、提出する分を選べます。</p><p id="etcMode" role="status"></p><fieldset id="etcControls"><legend class="sr-only">ETCと寄り道の確認</legend>'+
-            '<div class="etc-toolbar"><label class="btn btn-primary file-control">① 月まとめPDFを追加<input id="etcPdfInput" type="file" accept="application/pdf,.pdf" class="file-input"></label><button type="button" id="etcRestoreLive" class="btn btn-secondary" hidden>保存済みのETCに戻る</button></div><p class="parking-caption">ETC利用照会のA4横・5列×2段形式。初回は読み取り機能の準備に通信が必要です。PDFの内容は外部AIへ送信しません。</p>'+
+        document.getElementById('etcWorkflow').innerHTML='<p class="section-desc">利用証明書をまとめて保管し、1日ずつ確認。寄り道がある日も、提出する分を選べます。</p><p id="etcMode" role="status"></p><fieldset id="etcControls"><legend class="sr-only">ETCと寄り道の確認</legend>'+
+            '<div class="etc-toolbar"><label class="btn btn-primary file-control">① 利用証明書PDFをこの端末に追加<input id="etcPdfInput" type="file" accept="application/pdf,.pdf" class="file-input"></label><button type="button" id="etcRestoreLive" class="btn btn-secondary" hidden>保存済みのETCに戻る</button></div><p class="parking-caption">「利用証明書発行」のA4横・5列×2段形式。月の一覧PDF（「利用明細PDF出力」）は取り込めません。初回は読み取り機能の準備に通信が必要です。PDFの内容は外部AIへ送信しません。</p>'+
             '<div class="etc-toolbar">'+field('② 確認する日','<input id="etcDate" type="date" list="etcDates"><datalist id="etcDates"></datalist>')+field('明細のある日','<select id="etcDateList"></select>')+'</div><p id="etcInventory"></p><div id="etcTrip"></div><div id="etcTotals" class="etc-totals" aria-live="polite"></div><div id="etcRecords"></div>'+
             '<div class="etc-submit"><button type="button" class="btn btn-save" id="etcReflect">③ 確定した分を精算書に反映</button><button type="button" class="btn btn-primary" id="etcPreview">本部提出用PDFを見る</button>'+field('1ページの枚数','<select id="etcPageSize"><option value="6">6枚</option><option value="4">4枚（大きく）</option></select>')+'</div><p class="parking-caption">保留分は提出に入りません。別の仕事は明細を残して除外します。PDFと同じ日のCSV料金は重ねて加算しません。下書きを保存するとETCの写真と確認内容も一緒に保存します。</p></fieldset><p id="etcSaveStatus" role="status" aria-live="polite"></p>';
     }
@@ -42,7 +42,7 @@ const EtcView = (() => {
                 '<div class="etc-fields">'+field('移動区間',select('record',index,'legId',r.legId,choices))+field('提出先',select('record',index,'owner',r.owner,[['hold','あとで確認'],['hq','本部に提出'],['other','別の仕事']]))+'</div>'+
                 '<details class="etc-caption"'+(r.owner==='hq'?' open':'')+'><summary>提出内容を確認・修正</summary><div class="etc-fields">'+field('本部への提出額（円）',input('record',index,'claimAmount',r.claimAmount,'number'))+field('訪問先',input('record',index,'visitCompany',r.visitCompany))+field('機種名',input('record',index,'machineName',r.machineName))+field('作業内容',input('record',index,'purpose',r.purpose))+field('メモ・共通区間の説明',input('record',index,'note',r.note))+'</div></details>'+
                 '<div class="etc-toolbar">'+(top?'<button type="button" class="btn btn-secondary" data-etc-action="candidate" data-index="'+index+'">候補の区間を選ぶ</button>':'')+'<button type="button" class="btn btn-save" data-etc-action="confirm" data-index="'+index+'">確認して確定</button></div><details><summary>元の証明書を拡大</summary><img class="etc-proof-large" src="'+e(r.imageDataUrl)+'" alt="ETC証明書の全体"></details></article>';
-        }).join(''):'<p class="empty-msg">この日のETC明細はありません。月まとめPDFを追加するか、明細のある日を選んでください。</p>';
+        }).join(''):'<p class="empty-msg">この日のETC明細はありません。利用証明書PDFを追加するか、明細のある日を選んでください。</p>';
     }
     function totals(state,day) {
         const total=EtcJourney.totals(state.records,day);

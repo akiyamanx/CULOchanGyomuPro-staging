@@ -53,11 +53,14 @@ const EtcWorkflow = (() => {
         switchButton.hidden=!savedDraftEtc;
         switchButton.textContent=draftMode?'保存済みのETCに戻る':'この下書きのETCに戻る';
         el('etcReflect').disabled=Boolean(savedDraftEtc&&!draftMode);
+        EtcProofSync.setLive(!draftMode);
         EtcView.trip(day(),plans());EtcView.records(state,day());EtcView.totals(state,day());
         if(day()?.planChanged)message('元の訪問予定が変更されています。「予定から読み込む」で更新して、寄り道と明細を確認し直してください。');
     }
     async function init() {
-        EtcView.mount();lock(true);
+        EtcView.mount();
+        EtcProofSync.mount({run:runProofSync, importFile:importSyncedProof});
+        lock(true);
         try{state=await EtcStore.read();ready=true;state.selectedDate ||= new Date().toLocaleDateString('sv-SE');render();}
         catch(error){message('ETCデータを読み込めません。再読込してください。'+error.message);return;}
         finally{if(ready)lock(false);}
@@ -100,6 +103,23 @@ const EtcWorkflow = (() => {
             state=next;render();message(merged.added+'件を追加しました。重複 '+(incoming.length-merged.added)+'件は追加していません。'+(draftMode?'下書きを保存してください。':''));
         }catch(e){message('取り込めませんでした。今回のPDFは追加していません。'+e.message);}
         finally{lock(false);}
+    }
+    async function runProofSync(fn) {
+        if(!ready||busy||draftMode||ExpenseManager.isBusy())throw new Error('通常のETC保管画面に戻ってから操作してください。');
+        await settled();
+        if(!ready||busy||draftMode||ExpenseManager.isBusy())throw new Error('処理が終わってから操作してください。');
+        lock(true);
+        try{return await fn();}
+        finally{lock(false);}
+    }
+    async function importSyncedProof(incoming) {
+        const merged=EtcDocument.merge(state.records,incoming);
+        if(!merged.added)return 0;
+        const selectedDate=incoming.some(r=>r.date===state.selectedDate)?state.selectedDate:incoming[0].date;
+        const next={...state,records:merged.records,selectedDate};
+        await EtcStore.save(next);
+        state=next;saveError=null;render();
+        return merged.added;
     }
     function makeDay(plan) {
         const address=DataStorage.getSettings().homeAddress||'',d={date:state.selectedDate,routeId:plan?.id||'',sourceSignature:plan?planSignature(plan):'',stops:[{id:'home_start',name:'会社',address,job:'hq',departure:''}],legs:[]};
