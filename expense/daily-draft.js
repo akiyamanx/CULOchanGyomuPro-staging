@@ -9,6 +9,12 @@ const DailyDraft = (() => {
     const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
     const short=x=>x==null||(typeof x==='string'&&x.length<=64000);
     const fields=(x,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(x,k)).map(k=>[k,x[k]]));
+    const scalarAmount=/^\d{1,9}(?:\.\d{1,2})?$/;
+    // Match the expense form's three item separators without changing the stored value.
+    function itemizedHighway(value) {
+        if(typeof value!=='string'||value.length>64000||!/[,、，]/.test(value))return false;
+        return value.split(/[,、，]/).every(part=>/^\d{1,9}$/.test(part.trim()));
+    }
     function start(draft,status) {
         const a=draft.rows;
         need(Array.isArray(a)&&a.length===1&&dateOk(a[0].date),'日別下書きは、作業日を入れた明細1行を用意してください。空の行も削除してください。');
@@ -31,7 +37,7 @@ const DailyDraft = (() => {
         need(['month','day','destCompany','destAddress','transport','hotelName','etcPdfFingerprint'].every(k=>short(data.rows[0][k])), '精算書の明細を確認してください。');
         for(const k of 'distance gasCost highway highwayCount parking other ship train air hotel'.split(' ')) {
             const v=data.rows[0][k];
-            need(v==null||v===''||(['string','number'].includes(typeof v)&&/^\d{1,9}(?:\.\d{1,2})?$/.test(String(v))), '距離・料金の形式が正しくありません。');
+            need(v==null||v===''||(['string','number'].includes(typeof v)&&scalarAmount.test(String(v)))||(k==='highway'&&itemizedHighway(v)), '距離・料金の形式が正しくありません。');
         }
         data.parkingReceipts={pageSize:p.pageSize===4?4:6,items:p.items.map(item=>{
             const photo=fields(item,'id date visitCompany machineName purpose amount ocrStore customerId workspaceId visitAddress routeId createdAt rotation pdfScale visitConfirmed visitCaptionReview visitCaptionAuto visitCaptionUnknown imageDataUrl'.split(' '));

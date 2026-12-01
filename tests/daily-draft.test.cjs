@@ -28,3 +28,24 @@ test('identical retry is deduped; missing parent or concurrent sibling fails clo
  a.equal(Daily.groups([root,next,{...fork,base:''}])[0].head,null);
  a.equal(Daily.groups([root,next,{...fork,base:z}])[0].head,null);
 });
+
+test('preserves itemized highway fares locally, in Drive, and when releasing a hold',async()=>{
+ const Highway=require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../expense/expense-manager.js'),'utf8')+'\n;HighwayReview');
+ for(const highway of ['640,450,640','640、 450，640']) {
+    const row={...fixture().rows[0],highway,highwayCount:'3'};
+    const byDay=(row)=>Daily.start({...fixture(),rows:[row]},'waiting');
+    const d=byDay(row);
+    a.equal(Daily.compact(d).rows[0].highway,highway);
+    const encoded=await Daily.encode(d,'');
+    a.deepEqual((await Daily.decode(encoded.blob,encoded)).rows[0],row);
+    const held=byDay(Highway.pack({...row,highwayReview:{status:'hold'}}));
+    const heldEncoded=await Daily.encode(held,'');
+    const fromDrive=Highway.unpack((await Daily.decode(heldEncoded.blob,heldEncoded)).rows[0]);
+    a.equal(fromDrive.highway,highway);
+    fromDrive.highwayReview.status='claim';
+    a.equal(Daily.compact(byDay(Highway.pack(fromDrive))).rows[0].highway,highway);
+ }
+ for(const highway of ['640,','640,,450','640,値引き','640,-450','640,450.5']) {
+    a.throws(()=>Daily.compact(Daily.start({...fixture(),rows:[{date:workDate,highway}]},'waiting')),/距離・料金/);
+ }
+});
