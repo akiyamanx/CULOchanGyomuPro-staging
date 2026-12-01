@@ -1,0 +1,158 @@
+// Actual staged UI in two isolated browser profiles, using a shared mock Drive.
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'),prefix='/CULOchanGyomuPro-staging/';
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
+const server=http.createServer((req,res)=>{
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ const file=path.resolve(root,pathname.slice(prefix.length)||'index.html');
+ if(!pathname.startsWith(prefix)||!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile())return res.writeHead(404).end();
+ res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
+});
+const originals=[], actor='owner@example.test', other='other@example.test';
+const date='2026-03-04', image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfnoAAAAASUVORK5CYII=';
+let pause, corrupt=false;
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
+ try{
+ const base='http://127.0.0.1:'+server.address().port;
+ async function device(viewport){
+    const context=await browser.newContext({viewport,serviceWorkers:'block'});
+    await context.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url()), reply=(json)=>route.fulfill({json});
+        if(url.origin===base)return route.continue();
+        if(url.hostname==='www.googleapis.com'){
+            const owner=req.headers().authorization?.slice(7);
+            assert.ok([actor,other].includes(owner));
+            if(url.pathname.endsWith('/about'))return reply({user:{permissionId:owner,emailAddress:owner}});
+            if(req.method()==='POST'){
+                const boundary=req.headers()['content-type'].split('boundary=')[1];
+                const sections=req.postDataBuffer().toString().split('--'+boundary);
+                const metadata=JSON.parse(sections[1].split('\r\n\r\n')[1]);
+                const body=sections[2].split('\r\n\r\n')[1].slice(0,-2);
+                assert.deepEqual(metadata.parents,['appDataFolder']);
+                assert.deepEqual(metadata.appProperties,{app:'CULODailyExpenseStage1',channel:'gyomupro-staging'});
+                const f={id:'test_'+(originals.length+1),name:metadata.name,mimeType:metadata.mimeType,size:Buffer.byteLength(body)};
+                if(pause)await pause();
+                originals.push({owner,f,body});return reply(f);
+            }
+            if(url.searchParams.get('alt')==='media'){
+                const file=originals.find(x=>x.owner===owner&&x.f.id===url.pathname.split('/').pop());
+                assert.ok(file);
+                return route.fulfill({body:corrupt?file.body.replace('試験訪問先','破損訪問先'):file.body,contentType:'application/json'});
+            }
+            const q=url.searchParams.get('q');assert.match(q,/CULODailyExpenseStage1/);assert.equal(url.searchParams.get('spaces'),'appDataFolder');
+            const month=q.match(/day-(\d{4}-\d{2})-/)[1];
+            return reply({files:originals.filter(x=>x.owner===owner&&x.f.name.startsWith('day-'+month+'-')).map(x=>x.f)});
+        }
+        return route.fulfill({body:'',contentType:'application/javascript'});
+    });
+    const p=await context.newPage(), errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    p.on('dialog',d=>d.accept());
+    await p.goto(base+prefix,{waitUntil:'load'});
+    await p.locator('[data-tab="expense"]').click();
+    await p.evaluate(()=>AppStorage.setItem('culo_google_calendar_client_id','123-mock.apps.googleusercontent.com'));
+    await login(p,actor);
+    await p.locator('#dailyDraftMonth').fill('2026-03');
+    return {p,errors};
+ }
+ async function login(page,email){
+    await page.evaluate(e=>DriveTransfer.acceptToken({access_token:e,expires_in:3600}),email);
+ }
+ const desktop=await device({width:1360,height:900}), mobile=await device({width:390,height:844});
+ const A=desktop.p,B=mobile.p,row=p=>p.locator('.exp-row').first(), local=p=>p.locator('#dailyDraftList li').filter({hasText:date}), cloud=p=>p.locator('#dailyDriveList li').filter({hasText:date});
+ const status=async(p,re)=>p.waitForFunction(source=>new RegExp(source).test(document.getElementById('dailyDraftStatus').textContent),re.source);
+ const summary=(p)=>p.evaluate(()=>ExpenseDraftStore.get('daily_2026-03-04'));
+ const toDrive=p=>local(p).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();
+ const refresh=async p=>{await p.locator('#dailyDraftFind').click();await status(p,/日分を確認/);};
+ await A.evaluate(async ({date,image})=>{
+   const day={date,stops:[{id:'home_start',name:'架空拠点',address:'架空住所',job:'hq'},{id:'visit',name:'試験訪問先',address:'架空訪問先',job:'hq'}],legs:[{id:'leg1',fromId:'home_start',toId:'visit',label:'架空拠点 → 試験訪問先',distanceOwner:'hq',km:127}]};
+   const rec={id:'sample-trip',date,amount:1720,owner:'hq',legId:'leg1',claimAmount:1720,imageDataUrl:image,sourcePage:1,
+      visitCompany:'試験訪問先',machineName:'試験機種',purpose:'点検'};
+   EtcJourney.confirm(rec,day);
+   EtcWorkflow.load({records:[rec,{...rec,date:'2026-03-05',id:'different-day'}],days:{[date]:day},selectedDate:date});
+   await document.getElementById('etcReflect').onclick();
+ },{date,image});
+ await A.locator('#draftReceiptSource').selectOption('none');
+ await A.locator('#dailyDraftCreate').click();
+ await local(A).waitFor();assert.match(await local(A).innerText(),/駐車場待ち[\s\S]*ETC 1件/);
+ assert.equal((await summary(A)).etcEvidence.records.length,1);
+ await toDrive(A);await status(A,/同期しました/);assert.equal(originals.length,1);
+ await toDrive(A);await status(A,/同期しました/);assert.equal(originals.length,1);
+ await refresh(B);
+ corrupt=true;
+ await cloud(B).getByRole('button',{name:'この日を端末に取り込む'}).click();await status(B,/一致しません/);
+ assert.equal(await summary(B),undefined);
+ corrupt=false;
+ await cloud(B).getByRole('button',{name:'この日を端末に取り込む'}).click();await status(B,/端末に保存しました/);
+ await cloud(B).getByRole('button',{name:'この日を端末に取り込む'}).click();await status(B,/保存済み/);
+ await local(B).getByRole('button',{name:'開く・修正'}).click();
+ await B.waitForFunction(()=>document.querySelector('.exp-highway')?.value==='1720');
+ assert.equal(await row(B).locator('.exp-distance').inputValue(),'127');
+ // Restore and select a realistic saved receipt on the second browser profile.
+ await B.evaluate(async ({date,image})=>{
+    const q=await ParkingManager.append([{date,visitCompany:'試験訪問先',amount:500,imageDataUrl:image,machineName:'試験機種',purpose:'点検'}]);
+    document.getElementById('parkingFilterMonth').value='2026-03';
+    ParkingManager.renderParkingList();ParkingManager.selectVisible(true);
+    await ParkingManager.settled();return q;
+ },{date,image});
+ // Use the same parking reflection control the user does.
+ await B.getByRole('button',{name:'駐車場の領収書を追加',exact:true}).click();
+ await B.locator('#parkingFilterDay').fill(date);
+ await B.locator('#parkingReflectButton').click();
+ await B.waitForFunction(()=>document.querySelector('.exp-parking')?.value==='500');
+ await B.getByRole('button',{name:'精算・PDFの全体へ戻る'}).click();
+ await B.locator('#draftReceiptSource').selectOption('current');
+ await B.locator('#dailyParkingStatus').selectOption('ready');
+ await B.locator('#expDraftSave').click();
+ await local(B).getByRole('checkbox').waitFor();
+ assert.equal((await summary(B)).parkingReceipts.items.length,1);
+ await toDrive(B);await status(B,/同期しました/);assert.equal(originals.length,2);
+ // An older device's edited copy may NOT silently replace the cloud revision.
+ await row(A).locator('.exp-parking').fill('999');
+ await A.locator('#expDraftSave').click();
+ await A.waitForFunction(async()=> (await ExpenseDraftStore.get('daily_2026-03-04'))?.rows[0].parking==='999');
+ await toDrive(A);await status(A,/上書きせず/);assert.equal(originals.length,2);
+ assert.equal((await summary(A)).rows[0].parking,'999');assert.equal((await summary(B)).rows[0].parking,'500');
+ await login(A,other);await toDrive(A);await status(A,/異なります/);assert.equal(originals.length,2);
+ await local(B).getByRole('checkbox').check();
+ await B.evaluate(()=>{
+    window.dailyPdfReport=[];
+    window.jspdf={jsPDF:class{addPage(){}save(x){window.dailyPdfReport.push(x);}}};
+    PdfRenderer.addPage=async(_,element)=>window.dailyPdfReport.push(element.innerText);
+ });
+ await B.locator('#dailyDraftPdf').click();
+ await B.waitForFunction(()=>window.dailyPdfReport?.length===2);
+ const pdf=await B.evaluate(()=>window.dailyPdfReport);
+ assert.match(pdf[0],/総合計: 3,030円/);assert.equal(pdf[1],'交通費精算_2026-03.pdf');
+ await B.locator('#dailyDraftNew').click();
+ await B.reload({waitUntil:'load'});
+ await B.locator('[data-tab="expense"]').click();
+ await B.locator('#dailyDraftMonth').fill('2026-03');
+ assert.match(await local(B).innerText(),/確認済み/);
+ await login(A,actor);await login(B,actor);
+ const forkDate='2026-03-06';
+ for(const [p,amount] of [[A,'200'],[B,'300']]){
+    await p.locator('#dailyDraftNew').click();
+    await row(p).locator('.exp-date').fill(forkDate);
+    await row(p).locator('.exp-parking').fill(amount);
+    await p.locator('#draftReceiptSource').selectOption('none');
+    await p.locator('#dailyDraftCreate').click();
+    await p.locator('#dailyDraftList li').filter({hasText:forkDate}).waitFor();
+ }
+ let release,waiting=0,timer;
+ const barrier=new Promise((res,rej)=>{release=res;timer=setTimeout(()=>rej(new Error('both writes did not reach Drive')),12000);});
+ pause=()=>{if(++waiting===2){clearTimeout(timer);release();}return barrier;};
+ await Promise.all([A,B].map(p=>p.locator('#dailyDraftList li').filter({hasText:forkDate}).getByRole('button',{name:'保存済みの内容をDriveへ'}).click()));
+ await Promise.all([status(A,/上書きせず/),status(B,/上書きせず/)]);
+ pause=null;
+ assert.equal(originals.length,4);
+ await refresh(A);
+ assert.match(await A.locator('#dailyDriveList li').filter({hasText:forkDate}).innerText(),/複数の更新を検出/);
+ assert.equal(await A.locator('#dailyDriveList li').filter({hasText:forkDate}).getByRole('button').count(),0);
+ assert.deepEqual([...desktop.errors,...mobile.errors],[]);
+ console.log('PASS: two device profiles, date scoping, images and ETC, dedupe, corrupt data, account isolation, stale write, monthly PDF, reload');
+ }finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

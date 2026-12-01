@@ -251,10 +251,13 @@ const EtcWorkflow = (() => {
         if(!ready)throw new Error('ETCの保存データを確認中です。');
         const evidence=statementState();
         if(evidence===state&&changedPlans()){render();persist();}
+        return checkDraftRows(ExpenseManager.getRowsData(),evidence);
+    }
+    function checkDraftRows(rows,evidence) {
         const staleMileageRows = new Map();
-        for(const [index,row] of ExpenseManager.getRowsData().entries()) {
+        for(const [index,row] of rows.entries()) {
             if(!row.etcPdfFingerprint)continue;
-            const d=evidence.days[row.date];
+            const d=evidence?.days?.[row.date];
             if (HighwayReview.status(row.highwayReview) !== 'claim') {
                 if (!hasCurrentMileage(row, d)) staleMileageRows.set(index,row.date);
                 continue;
@@ -281,5 +284,5 @@ const EtcWorkflow = (() => {
         const items=total.accepted.map(r=>({...r,captionLines:['日付：'+r.date+' '+r.time,'区間：'+(r.legId==='shared'?'共通区間':d.legs.find(l=>l.id===r.legId).label),'訪問先：'+r.visitCompany,'目的：'+r.machineName+'・'+r.purpose,...(r.claimAmount!==r.amount?['本部提出額：'+r.claimAmount+'円（証明書 '+r.amount+'円）']:[]),...(r.note?['メモ：'+r.note]:[])]}));
         await ParkingPdf.generate({items,pageSize:Number(el('etcPageSize').value),title:'高速道路利用明細',sourceLabel:'ETC・本部提出分'});
     }
-    return {init,captureForDraft,markDraftSaved,beforeLoad,settled,load,leaveDraft,isManaged,assertSynced,preview};
+    return {init,captureForDraft,markDraftSaved,beforeLoad,settled,load,leaveDraft,isManaged,assertSynced,checkDraftRows,preview};
 })();

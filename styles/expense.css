@@ -409,3 +409,13 @@
 .exp-toll-queue summary { cursor: pointer; font-weight: 700; }
 #expHighwayHoldList { display: grid; gap: .4rem; }
 #expHighwayHoldList button { text-align: start; white-space: normal; overflow-wrap: anywhere; min-height: 42px; }
+
+/* Daily drafts: usable even in the narrow finish sidebar. */
+.daily-editor { margin-block: .75rem; padding: .6rem; border: 1px solid #b5cee2; border-radius: .5rem; }
+#dailyDraftCommands { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.daily-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }
+.daily-actions .btn, #dailyDriveList .btn { min-height: 44px; max-inline-size: 100%; white-space: normal; text-align: center; }
+.daily-items { padding: 0; list-style: none; }
+.daily-items li { border-block-start: 1px solid #b5cee2; padding-block: .6rem; overflow-wrap: anywhere; }
+.daily-items li label { display: flex; gap: .4rem; align-items: center; min-height: 44px; }
+#dailyDraftStatus { color: #164269; overflow-wrap: anywhere; }

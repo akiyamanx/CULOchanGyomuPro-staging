@@ -23,7 +23,7 @@ const ExpenseDraftStore = (() => {
     }
     function summary(draft) {
         return {id:draft.id,date:draft.date,createdAt:draft.createdAt || Number(draft.id) || 0,
-            updatedAt:draft.updatedAt || 0,
+            updatedAt:draft.updatedAt || 0, workDate:draft.workDate, parkingStatus:draft.parkingStatus, dailyBase:draft.dailyBase || '', dailyDirty:!!draft.dailyDirty,
             destCompany:draft.destCompany || draft.destination || '',
             highwayHoldCount:(Array.isArray(draft.rows) ? draft.rows : []).filter(r=>r.highwayReview?.status==='hold').length,
             receiptCount:draft.parkingReceipts?.items?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
@@ -63,7 +63,15 @@ const ExpenseDraftStore = (() => {
         await write((tx, abort)=>{
             const records = tx.objectStore('drafts');
             const put = () => { records.put(draft); tx.objectStore('summaries').put(summary(draft)); };
-            if (!previous) { put(); return; }
+            if (!previous) {
+                if(!draft.workDate){put();return;}
+                // add(), not put(): a second tab cannot overwrite an existing day.
+                const inserted=records.add(draft);
+                inserted.onerror=event=>{
+                    if(inserted.error?.name==='ConstraintError'){event.preventDefault();abort(new Error('この作業日の日別下書きは既にあります。日別の一覧から開いて更新してください。'));}
+                };
+                tx.objectStore('summaries').add(summary(draft));return;
+            }
             const request = records.get(draft.id);
             request.onsuccess = () => {
                 try {
@@ -118,11 +126,30 @@ const ExpenseDraftStore = (() => {
         });
         return outcome;
     }
+    // Synchronize exactly one day. Compare the local version inside the write transaction,
+    // including in another tab. A lost acknowledgement leaves the local data unchanged.
+    async function syncDaily(draft, expected, stillConnected) {
+        await write((tx,abort)=>{
+            const records=tx.objectStore('drafts'), request=records.get(draft.id);
+            request.onsuccess=()=>{
+                try{
+                    stillConnected();
+                    const current=request.result;
+                    if(!(expected ? current && current.updatedAt===expected.updatedAt &&
+                        (current.dailyBase||'')===(expected.dailyBase||'') && (current.dailyAccount||'')===(expected.dailyAccount||'') : !current)){
+                        abort(new Error('別の画面で端末の下書きが変わりました。読み直してからやり直してください。'));return;
+                    }
+                    const result={...draft,updatedAt:Math.max(Date.now(),(current?.updatedAt||0)+1)};
+                    records.put(result);tx.objectStore('summaries').put(summary(result));
+                }catch(error){abort(error);}
+            };
+        });
+    }
     async function replaceAll(drafts) {
         await write(tx => {
             tx.objectStore('drafts').clear(); tx.objectStore('summaries').clear();
             drafts.forEach(draft => { tx.objectStore('drafts').put(draft); tx.objectStore('summaries').put(summary(draft)); });
         });
     }
-    return {list,get,save,remove,importPhotoSnapshot,exportAll:()=>read('drafts'),replaceAll};
+    return {list,get,save,remove,importPhotoSnapshot,syncDaily,exportAll:()=>read('drafts'),replaceAll};
 })();

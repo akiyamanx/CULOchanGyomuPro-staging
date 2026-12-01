@@ -22,6 +22,12 @@ const WorkflowUI = (() => {
     }
 
     function openParking() {
+        const date=typeof ExpenseManager==='undefined' ? '' : ExpenseManager.activeDraft?.()?.workDate;
+        if(date){
+            document.getElementById('parkingFilterMonth').value=date.slice(0,7);
+            document.getElementById('parkingFilterDay').value=date;
+            ParkingManager.renderParkingList();
+        }
         parkingRequested = true;
         try {
             AppCore.switchTab('expense');

@@ -18,12 +18,21 @@ const ExpenseDraftReceipts = (() => {
             return {item,date,key,choice,mismatch};
         });
     }
+    function mergeSelected(current) {
+        const items=new Map((loaded?.items||[]).map(item=>[String(item.id),item]));
+        for(const item of current){
+            if(!items.has(String(item.id)) && [...items.values()].some(old=>old.imageDataUrl===item.imageDataUrl))continue;
+            items.set(String(item.id),item);
+        }
+        return [...items.values()];
+    }
     async function capture() {
         const source=getSource();
         if(source==='none')return {pageSize:6,items:[]};
         if(source==='loaded' && !loaded)throw new Error('読み込んだ下書きの領収書がありません');
         const bundle=source==='loaded' ? clone(loaded)
             : {pageSize:Number(document.getElementById('parkingPageSize')?.value)===4?4:6,items:await ParkingManager.snapshotSelected()};
+        if(source==='combined')bundle.items=mergeSelected(bundle.items);
         if(source!==getSource())throw new Error('領収書の選択元が変わりました。内容を確認してから保存し直してください。');
         if(!bundle.items.length)return {pageSize:bundle.pageSize,items:[]};
         const checked=reviewItems(bundle.items,source,relevantDates());
@@ -41,6 +50,8 @@ const ExpenseDraftReceipts = (() => {
         loaded=bundle ? clone(bundle) : null;
         const option=document.getElementById('draftReceiptLoadedOption');
         if(option)option.disabled=!loaded;
+        const combined=document.getElementById('draftReceiptCombinedOption');
+        if(combined)combined.disabled=!loaded||typeof ExpenseManager==='undefined'||!ExpenseManager.activeDraft?.()?.workDate;
         const source=document.getElementById('draftReceiptSource');
         if(source)source.value=loaded?'loaded':'none';
         const section=document.getElementById('loadedDraftReceipts');
@@ -55,7 +66,8 @@ const ExpenseDraftReceipts = (() => {
         const hint=document.getElementById('draftReceiptHint'), panel=document.getElementById('draftReceiptReview');
         if(!hint && !panel)return;
         const source=getSource();
-        const items=snapshot || (source==='loaded' ? loaded?.items || [] : source==='none' ? [] : ParkingManager.getSelectedItems());
+        const items=snapshot || (source==='loaded' ? loaded?.items || [] : source==='none' ? [] :
+            source==='combined' ? mergeSelected(ParkingManager.getSelectedItems()) : ParkingManager.getSelectedItems());
         if(!panel) {
             if(hint)hint.textContent='精算書と領収書 '+items.length+'枚を一緒に保存します。';
             return;
@@ -144,5 +156,5 @@ const ExpenseDraftReceipts = (() => {
     }
     function setPageSize(value) { if(loaded)loaded.pageSize=Number(value)===4?4:6; }
     async function preview() { if(loaded)await ParkingPdf.generate(clone(loaded)); }
-    return {capture,load,reset,updateHint,preview,setPageSize};
+    return {capture,load,reset,updateHint,preview,setPageSize,loadedItems:()=>loaded?.items||[]};
 })();
