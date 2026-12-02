@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="styles/common.css">
     <link rel="stylesheet" href="styles/receipt.css?v=20261019-2">
-    <link rel="stylesheet" href="styles/expense.css?v=20261202-daily-1">
+    <link rel="stylesheet" href="styles/expense.css?v=20261203-daily-ui-1">
     <!-- v2.0追加 - 駐車場利用明細スタイル -->
     <link rel="stylesheet" href="styles/parking.css">
     <link rel="stylesheet" href="styles/parking-workflow.css?v=20261121-3">
@@ -240,6 +240,7 @@
                         <button type="button" class="btn btn-secondary" id="dailyDraftCreate">この作業日を下書きに保存</button>
                         <p class="section-desc">日付のある明細1行を保存。作業日ごとに1件です。</p>
                     </div>
+                    <p id="dailyDraftSaveResult" class="daily-feedback" role="status" hidden></p>
                     <p class="save-hint" id="expDraftSaveHint" role="status">精算書と選んだ領収書・ETCの確認内容をまとめて保存します。</p>
                     <details class="reset-details"><summary>入力をやり直す</summary><button class="btn btn-danger-quiet" onclick="ExpenseManager.clearAll()">精算書の入力をクリア</button></details>
                 </section>
@@ -254,9 +255,11 @@
                             <button type="button" class="btn btn-primary" id="dailyDraftPdf">選んだ日を月別PDFにする</button>
                         </div>
                         <p class="section-desc">「確認済み」のうち、チェックした日だけを出力します。領収書とETCの原本PDFは別です。</p>
+                        <p id="dailyListResult" class="daily-feedback" hidden></p>
                         <ul class="daily-items" id="dailyDraftList" aria-label="この端末の日別下書き"></ul>
                         <details class="reset-details" id="dailyTrash"><summary>日別下書きのゴミ箱</summary>
-                            <p class="section-desc">ゴミ箱に移すと一覧や月別PDFから外れます。戻すこともできます。</p>
+                            <p class="section-desc">ゴミ箱に移すと一覧や月別PDFから外れます。「内容を見る」で、元に戻す前に明細を確認できます。</p>
+                            <p id="dailyTrashResult" class="daily-feedback" hidden></p>
                             <ul class="daily-items" id="dailyTrashList" aria-label="この端末のゴミ箱"></ul>
                         </details>
                         <div id="dailyCorrectForm" class="daily-editor" hidden>
@@ -266,13 +269,15 @@
                                 <button type="button" class="btn btn-primary" id="dailyCorrectApply">訂正して保存</button>
                                 <button type="button" class="btn btn-secondary" id="dailyCorrectCancel">やめる</button>
                             </div>
+                            <p id="dailyCorrectionResult" class="daily-feedback" hidden></p>
                         </div>
                         <h4 class="card-title">スマホ・PCで続きを開く（Drive）</h4>
                         <p class="section-desc">同じGoogleアカウントで手動同期。お試し版では架空のデータだけ使ってください。本番・通常の下書きには影響しません。</p>
                         <button type="button" class="btn btn-secondary" id="dailyDraftFind">Driveの日別下書きを探す</button>
+                        <p id="dailyDriveResult" class="daily-feedback" hidden></p>
                         <ul class="daily-items" id="dailyDriveList" aria-label="Driveの日別下書き"></ul>
                     </fieldset>
-                    <p id="dailyDraftStatus" role="status" aria-live="polite"></p>
+                    <p id="dailyDraftStatus" class="daily-feedback sr-only" role="status" aria-live="polite"></p>
                 </section>
                 <section class="panel-card"><h3 class="card-title">保存した下書き</h3>
                     <div id="receiptPhotoSync" hidden>
@@ -514,7 +519,7 @@
     <script src="expense/expense-draft-store.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/expense-manager.js?v=20261203-daily-ui-1"></script>
     <script src="expense/expense-pdf.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -526,7 +531,7 @@
     <script src="expense/receipt-crop.js?v=20261121-3"></script>
     <script src="expense/receipt-crop-editor.js?v=20261121-3"></script>
     <script src="expense/parking-scan.js?v=20261121-3"></script>
-    <script src="expense/parking-pdf.js?v=20261019-7"></script>
+    <script src="expense/parking-pdf.js?v=20261203-daily-ui-1"></script>
     <script src="map/map-data-storage.js?v=20261122-route-pins-2"></script>
     <script src="map/v1-converter.js"></script>
     <script src="map/request-parser.js?v=20261119-date-review-1"></script>
@@ -605,7 +610,7 @@
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
     <script src="expense/daily-draft.js?v=20261202-daily-trash-1"></script>
     <script src="expense/daily-draft-drive.js?v=20261202-daily-trash-1"></script>
-    <script src="expense/daily-draft-ui.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/daily-draft-ui.js?v=20261203-daily-ui-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>

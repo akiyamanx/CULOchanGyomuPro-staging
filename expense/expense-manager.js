@@ -699,6 +699,8 @@ const ExpenseManager = (() => {
     async function saveDraft(options = {}) {
         if (_draftBusy) return;
         _draftBusy = true;
+        const daily = (options.daily || _activeDraft?.workDate) && typeof DailyDraftUI !== 'undefined' && DailyDraftUI.enabled();
+        if (daily) DailyDraftUI.reportSave('この端末に保存中…');
         try {
             const etcEvidence = typeof EtcWorkflow !== 'undefined' ? await EtcWorkflow.captureForDraft() : null;
             const parkingReceipts = await ExpenseDraftReceipts.capture();
@@ -722,7 +724,7 @@ const ExpenseManager = (() => {
                 if(draft.parkingStatus==='ready') {
                     const row=HighwayReview.unpack(draft.rows[0]);
                     if(HighwayReview.status(row.highwayReview)==='hold')throw new Error('高速代が保留中です。駐車場待ち・確認途中で保存してください。');
-                    if(!confirm(draft.workDate+' の距離・ETC・駐車場代（駐車なしを含む）を確認済みにして保存しますか？'))return;
+                    if(!confirm(draft.workDate+' の距離・ETC・駐車場代（駐車なしを含む）を確認済みにして保存しますか？')){DailyDraftUI.reportSave('キャンセルしました。入力はそのままです。');return;}
                 }
                 draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',dailyDirty:true,dailyCorrectedFrom:previous?.dailyCorrectedFrom};
             }
@@ -733,9 +735,14 @@ const ExpenseManager = (() => {
             ExpenseDraftReceipts.load(parkingReceipts);
             if(draft.workDate)DailyDraftUI.showMonth(draft.workDate);
             await renderDraftList();
-            alert('✅ 精算書と領収書 ' + parkingReceipts.items.length + '枚' + (etcEvidence?.records?.length ? '・ETC ' + etcEvidence.records.length + '件' : '') + (previous ? 'で、この下書きを更新しました。' : 'を下書きに保存しました。'));
+            if (daily) DailyDraftUI.reportSave(draft.workDate+' の下書きをこの端末に保存しました。別の端末にも反映するには、一覧の「保存済みの内容をDriveへ」を押してください。');
+            else alert('✅ 精算書と領収書 ' + parkingReceipts.items.length + '枚' + (etcEvidence?.records?.length ? '・ETC ' + etcEvidence.records.length + '件' : '') + (previous ? 'で、この下書きを更新しました。' : 'を下書きに保存しました。'));
             return draft.id;
-        } catch(error) { alert('下書きを保存できませんでした。入力内容は画面に残っています。\n' + error.message); }
+        } catch(error) {
+            const message='保存できませんでした。入力はそのままです。' + error.message;
+            if (daily) DailyDraftUI.reportSave(message,true);
+            else alert(message);
+        }
         finally { _draftBusy = false; }
     }
 
@@ -772,21 +779,21 @@ const ExpenseManager = (() => {
             };
         } catch(error) { if (version === _draftRenderVersion) container.textContent = '下書きを読み込めませんでした。ブラウザの保存設定を確認してください。'; }
     }
-    async function previewDraftReceipts(id) {
+    async function previewDraftReceipts(id,options={}) {
         try {
             const draft = await ExpenseDraftStore.get(id);
-            if (!draft?.parkingReceipts?.items.length) { alert('この下書きには領収書が保存されていません。'); return; }
-            await ParkingPdf.generate(draft.parkingReceipts);
-        } catch(error) { alert('下書きの領収書を開けませんでした。' + error.message); }
+            if (!draft?.parkingReceipts?.items.length) throw new Error('この下書きには領収書が保存されていません。');
+            await ParkingPdf.generate(draft.parkingReceipts,options);
+        } catch(error) { if(options.inline)throw error;alert('下書きの領収書を開けませんでした。' + error.message); }
     }
 
     // v1.2改修 - destCompany/destAddress + 旧destination後方互換
-    async function loadDraft(id) {
+    async function loadDraft(id,options={}) {
         if (_draftBusy) return;
         _draftBusy = true;
         try {
         const draft = await ExpenseDraftStore.get(id);
-        if (!draft || draft.dailyTrashed) { alert('下書きが見つからないか、ゴミ箱にあります。'); return; }
+        if (!draft || draft.dailyTrashed) throw new Error('下書きが見つからないか、ゴミ箱にあります。通常一覧とゴミ箱を確認してください。');
         if (!confirm('現在の入力を破棄して下書きを読み込みますか？')) return;
         if (typeof EtcWorkflow !== 'undefined') await EtcWorkflow.beforeLoad();
         selectDraftForEditing(null);
@@ -839,10 +846,15 @@ const ExpenseManager = (() => {
         ExpenseDraftReceipts.load(draft.parkingReceipts || null);
         if (typeof EtcWorkflow !== 'undefined') EtcWorkflow.load(draft.etcEvidence || null);
         selectDraftForEditing(draft);
+        if(options.inline){
+            DailyDraftUI.reportSave(draft.workDate+' の下書きを読み込みました。変更したら「この日別下書きを更新」を押してください。');
+            document.getElementById('expDraftSave')?.scrollIntoView({block:'center'});
+            return draft.workDate;
+        }
         alert(draft.etcEvidence?.records?.length ? '✅ 精算書とETC ' + draft.etcEvidence.records.length + '件を読み込みました。「ETC PDF・寄り道」で日付を選び、確認・修正・PDF出力ができます。' : (draft.parkingReceipts ? '✅ 精算書と領収書 ' + draft.parkingReceipts.items.length + '枚を読み込みました。下の「この下書きの領収書」で確認・修正できます。' : '✅ 精算書を読み込みました。この旧下書きには領収書が保存されていません。必要な写真は駐車場欄で選び直してから保存してください。'));
         if (draft.etcEvidence?.records?.length) { document.getElementById('etcSection').open = true; document.getElementById('etcSection').scrollIntoView({block:'start'}); }
         else document.getElementById('loadedDraftReceipts')?.scrollIntoView({block:'start'});
-        } catch(error) { alert('下書きを読み込めませんでした。' + error.message); }
+        } catch(error) { if(options.inline)throw error;alert('下書きを読み込めませんでした。' + error.message); }
         finally { _draftBusy = false; }
     }
 
