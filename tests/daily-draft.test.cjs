@@ -49,3 +49,36 @@ test('preserves itemized highway fares locally, in Drive, and when releasing a h
     a.throws(()=>Daily.compact(Daily.start({...fixture(),rows:[{date:workDate,highway}]},'waiting')),/距離・料金/);
  }
 });
+
+test('date correction preserves manual values, resets readiness, and refuses dated evidence',()=>{
+ const d=Daily.start({...fixture(),submitDate:workDate,rows:[{...fixture().rows[0],month:'3',day:'4',parking:'600'}]},'ready');
+ const {replacement,old}=Daily.correct(d,other,20);
+ a.equal(replacement.workDate,other);a.equal(replacement.id,Daily.id(other));
+ a.equal(replacement.rows[0].day,'5');a.equal(replacement.rows[0].parking,'600');
+ a.equal(replacement.parkingStatus,'waiting');a.equal(replacement.submitDate,workDate);
+ a.equal(old.dailyTrashed,true);a.equal(old.dailyCorrectedTo,other);a.equal(d.dailyTrashed,undefined);
+ a.throws(()=>Daily.correct(d,workDate,20),/別の作業日/);
+ a.throws(()=>Daily.correct({...d,rows:[{...d.rows[0],etcPdfFingerprint:'test'}]},other,20),/証憑/);
+});
+test('Drive archive state participates in the digest and cannot masquerade as active',async()=>{
+ const d=Daily.start(fixture(),'ready');
+ const trash={...d,dailyTrashed:true,dailyCorrectedTo:other};
+ const p=await Daily.encode(trash,'');
+ a.equal(p.status,'trash');a.notEqual(await Daily.signature(d),p.content);
+ a.equal((await Daily.decode(p.blob,p)).dailyCorrectedTo,other);
+ await a.rejects(Daily.decode(p.blob,{...p,status:'ready'}));
+});
+test('purge marker has no business payload and only its chain may be truncated',async()=>{
+ const d=Daily.start(fixture(),'ready');
+ const p=await Daily.encode(Daily.purgeMarker(d.workDate),x);
+ a.equal(p.status,'purged');
+ a.deepEqual(await Daily.decode(p.blob,p),{id:d.id,workDate:d.workDate,dailyPurged:true});
+ a.doesNotMatch(await p.blob.text(),/1720|parkingReceipts|rows/);
+ const root={date:workDate,hash:x,base:'',status:'trash'};
+ const marker={date:workDate,hash:y,base:x,status:'purged'};
+ const next={date:workDate,hash:z,base:y,status:'ready'};
+ a.equal(Daily.groups([root,marker])[0].head.hash,y);
+ a.equal(Daily.groups([marker,next])[0].head.hash,z);
+ a.equal(Daily.groups([next])[0].head,null);
+ a.equal(Daily.groups([marker,next,{...root,base:y}])[0].head,null);
+});

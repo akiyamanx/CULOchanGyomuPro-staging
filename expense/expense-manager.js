@@ -684,7 +684,7 @@ const ExpenseManager = (() => {
     // 下書き保存・読込・削除
     // ==========================================
     function selectDraftForEditing(draft) {
-        _activeDraft = draft && {id:draft.id, createdAt:draft.createdAt || Number(draft.id) || 0, updatedAt:draft.updatedAt || 0,workDate:draft.workDate,dailyBase:draft.dailyBase,dailyAccount:draft.dailyAccount};
+        _activeDraft = draft && {id:draft.id, createdAt:draft.createdAt || Number(draft.id) || 0, updatedAt:draft.updatedAt || 0,workDate:draft.workDate,dailyBase:draft.dailyBase,dailyAccount:draft.dailyAccount,dailyCorrectedFrom:draft.dailyCorrectedFrom};
         renderHighwayHolds();
         const save = document.getElementById('expDraftSave');
         const copy = document.getElementById('expDraftCopy');
@@ -716,7 +716,7 @@ const ExpenseManager = (() => {
             if (options.daily || previous?.workDate) {
                 if(typeof DailyDraftUI==='undefined'||!DailyDraftUI.enabled())throw new Error('日別下書きはお試し版で保存してください。');
                 draft=DailyDraft.start(draft,DailyDraftUI.status());
-                if(previous?.workDate && draft.workDate!==previous.workDate)throw new Error('開いた日別下書きの作業日は変更できません。');
+                if(previous?.workDate && draft.workDate!==previous.workDate)throw new Error('開いた日別下書きの作業日はここでは変更できません。「日別の精算下書き」一覧の「日付を訂正」を使ってください。');
                 if(previous && !previous.workDate)throw new Error('通常の下書きはそのまま残します。変更を保存してから、新しい入力として日別下書きを作ってください。');
                 DailyDraft.compact(draft);
                 if(draft.parkingStatus==='ready') {
@@ -724,7 +724,7 @@ const ExpenseManager = (() => {
                     if(HighwayReview.status(row.highwayReview)==='hold')throw new Error('高速代が保留中です。駐車場待ち・確認途中で保存してください。');
                     if(!confirm(draft.workDate+' の距離・ETC・駐車場代（駐車なしを含む）を確認済みにして保存しますか？'))return;
                 }
-                draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',dailyDirty:true};
+                draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',dailyDirty:true,dailyCorrectedFrom:previous?.dailyCorrectedFrom};
             }
             await ExpenseDraftStore.save(draft, previous);
             if(draft.workDate && typeof EtcWorkflow!=='undefined')EtcWorkflow.load(draft.etcEvidence);
@@ -746,7 +746,7 @@ const ExpenseManager = (() => {
         try {
             const drafts = await ExpenseDraftStore.list();
             if (version !== _draftRenderVersion) return;
-            _draftHolds = drafts;
+            _draftHolds = drafts.filter(d=>!d.dailyTrashed);
             renderHighwayHolds();
             if(typeof DailyDraftUI!=='undefined')DailyDraftUI.renderLocal(drafts);
             const ordinary=drafts.filter(d=>!d.workDate);
@@ -786,7 +786,7 @@ const ExpenseManager = (() => {
         _draftBusy = true;
         try {
         const draft = await ExpenseDraftStore.get(id);
-        if (!draft) { alert('下書きが見つかりません'); return; }
+        if (!draft || draft.dailyTrashed) { alert('下書きが見つからないか、ゴミ箱にあります。'); return; }
         if (!confirm('現在の入力を破棄して下書きを読み込みますか？')) return;
         if (typeof EtcWorkflow !== 'undefined') await EtcWorkflow.beforeLoad();
         selectDraftForEditing(null);
@@ -999,6 +999,14 @@ const ExpenseManager = (() => {
         blocksEtcSubmission:date=>HighwayReview.dayBlocked(getRowsData(), date), parseHighway, calcGasCost,
         saveDraft, loadDraft, deleteDraft, renderDraftList, previewDraftReceipts, clearAll,
         activeDraft:()=>_activeDraft,
+        async withDailyChange(id,task) {
+            if(_draftBusy)throw new Error('下書きの処理が終わってからやり直してください。');
+            _draftBusy=true;
+            try{
+                await task();
+                if(_activeDraft?.id===id)resetForm();
+            }finally{_draftBusy=false;}
+        },
         refreshDailyBaseline:(before,after)=>{
             if(_activeDraft?.id===before.id&&_activeDraft.updatedAt===before.updatedAt){
                 _activeDraft={..._activeDraft,updatedAt:after.updatedAt,dailyBase:after.dailyBase,dailyAccount:after.dailyAccount};

@@ -24,6 +24,7 @@ const ExpenseDraftStore = (() => {
     function summary(draft) {
         return {id:draft.id,date:draft.date,createdAt:draft.createdAt || Number(draft.id) || 0,
             updatedAt:draft.updatedAt || 0, workDate:draft.workDate, parkingStatus:draft.parkingStatus, dailyBase:draft.dailyBase || '', dailyDirty:!!draft.dailyDirty,
+            dailyTrashed:!!draft.dailyTrashed, dailyCorrectedTo:draft.dailyCorrectedTo,
             destCompany:draft.destCompany || draft.destination || '',
             highwayHoldCount:(Array.isArray(draft.rows) ? draft.rows : []).filter(r=>r.highwayReview?.status==='hold').length,
             receiptCount:draft.parkingReceipts?.items?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
@@ -89,12 +90,13 @@ const ExpenseDraftStore = (() => {
             try { removeLegacy(draft.id); } catch (_) { /* 旧控えは残す */ }
         }
     }
-    async function remove(id, expected) {
+    async function remove(id, expected, stillConnected) {
         await write((tx, abort)=>{
             const records = tx.objectStore('drafts');
             const request = records.get(id);
             request.onsuccess = () => {
                 try {
+                    stillConnected?.();
                     const current = request.result || (typeof id === 'number' ? legacy().find(d=>d.id===id) : null);
                     if (expected && (!current || (current.updatedAt || 0) !== (expected.updatedAt || 0))) {
                         abort(new Error('この下書きは別の画面で更新または削除されました。最新の内容を確認してから削除してください。'));
@@ -145,11 +147,38 @@ const ExpenseDraftStore = (() => {
             };
         });
     }
+    // Reserve both dates and move the old version to the bin in one transaction.
+    async function correctDaily(expected,target,stillConnected) {
+        await write((tx,abort)=>{
+            const records=tx.objectStore('drafts'), summaries=tx.objectStore('summaries');
+            const get=records.get(expected.id);
+            get.onsuccess=()=>{
+                try{
+                    stillConnected?.();
+                    const current=get.result;
+                    if(!current||current.updatedAt!==expected.updatedAt||current.dailyBase!==expected.dailyBase)
+                        throw new Error('下書きが更新されました。一覧を読み直してください。');
+                    const now=Math.max(Date.now(),current.updatedAt+1);
+                    const {old,replacement}=DailyDraft.correct(current,target,now);
+                    const check=records.get(replacement.id);
+                    check.onsuccess=()=>{
+                        try{
+                            stillConnected?.();
+                            if(check.result)throw new Error('訂正先に下書きまたはゴミ箱の控えがあります。上書きしません。');
+                            const archived={...old,updatedAt:now};
+                            records.put(archived);summaries.put(summary(archived));
+                            records.add(replacement);summaries.add(summary(replacement));
+                        }catch(e){abort(e);}
+                    };
+                }catch(e){abort(e);}
+            };
+        });
+    }
     async function replaceAll(drafts) {
         await write(tx => {
             tx.objectStore('drafts').clear(); tx.objectStore('summaries').clear();
             drafts.forEach(draft => { tx.objectStore('drafts').put(draft); tx.objectStore('summaries').put(summary(draft)); });
         });
     }
-    return {list,get,save,remove,importPhotoSnapshot,syncDaily,exportAll:()=>read('drafts'),replaceAll};
+    return {list,get,save,remove,importPhotoSnapshot,syncDaily,correctDaily,exportAll:()=>read('drafts'),replaceAll};
 })();

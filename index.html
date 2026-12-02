@@ -255,6 +255,18 @@
                         </div>
                         <p class="section-desc">「確認済み」のうち、チェックした日だけを出力します。領収書とETCの原本PDFは別です。</p>
                         <ul class="daily-items" id="dailyDraftList" aria-label="この端末の日別下書き"></ul>
+                        <details class="reset-details" id="dailyTrash"><summary>日別下書きのゴミ箱</summary>
+                            <p class="section-desc">ゴミ箱に移すと一覧や月別PDFから外れます。戻すこともできます。</p>
+                            <ul class="daily-items" id="dailyTrashList" aria-label="この端末のゴミ箱"></ul>
+                        </details>
+                        <div id="dailyCorrectForm" class="daily-editor" hidden>
+                            <p id="dailyCorrectSource"></p>
+                            <label class="draft-choice">正しい作業日 <input type="date" class="exp-input" id="dailyCorrectDate"></label>
+                            <div class="daily-actions">
+                                <button type="button" class="btn btn-primary" id="dailyCorrectApply">訂正して保存</button>
+                                <button type="button" class="btn btn-secondary" id="dailyCorrectCancel">やめる</button>
+                            </div>
+                        </div>
                         <h4 class="card-title">スマホ・PCで続きを開く（Drive）</h4>
                         <p class="section-desc">同じGoogleアカウントで手動同期。お試し版では架空のデータだけ使ってください。本番・通常の下書きには影響しません。</p>
                         <button type="button" class="btn btn-secondary" id="dailyDraftFind">Driveの日別下書きを探す</button>
@@ -499,11 +511,11 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=20261202-daily-1"></script>
+    <script src="expense/expense-draft-store.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261202-daily-1"></script>
-    <script src="expense/expense-pdf.js?v=20261202-daily-1"></script>
+    <script src="expense/expense-manager.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/expense-pdf.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
     <script src="expense/parking-idb.js?v=20261019-15"></script>
@@ -587,13 +599,13 @@
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>
     <script src="shared/drive-graph.js?v=20261019-15"></script>
-    <script src="shared/drive-transfer.js?v=20261122-safety-1"></script>
+    <script src="shared/drive-transfer.js?v=20261202-daily-trash-1"></script>
     <script src="expense/receipt-photo-sync.js?v=20261201-highway-hold-1"></script>
     <script src="expense/receipt-photo-drive.js?v=20261201-photo-sync-1"></script>
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
-    <script src="expense/daily-draft.js?v=20261202-daily-tolls-2"></script>
-    <script src="expense/daily-draft-drive.js?v=20261202-daily-1"></script>
-    <script src="expense/daily-draft-ui.js?v=20261202-daily-1"></script>
+    <script src="expense/daily-draft.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/daily-draft-drive.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/daily-draft-ui.js?v=20261202-daily-trash-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>

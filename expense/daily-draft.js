@@ -25,12 +25,18 @@ const DailyDraft = (() => {
     }
     // Rebuild the envelope from a declared schema. Do not carry settings, tokens,
     // HTML, delivery state or shared-account state inside the draft payload.
+    const purgeMarker=date=>({id:id(date),workDate:date,dailyPurged:true});
     function compact(d) {
+        if(d?.dailyPurged){
+            need(dateOk(d.workDate)&&d.id===id(d.workDate),'削除した日付を確認してください。');
+            return purgeMarker(d.workDate);
+        }
         const date=d?.workDate, p=d?.parkingReceipts, e=d?.etcEvidence;
         need(dateOk(date)&&d.id===id(date)&&Array.isArray(d.rows)&&d.rows.length===1&&d.rows[0]?.date===date&&Object.hasOwn(statuses,d.parkingStatus),'作業日と日別下書きが一致しません。');
         need(Array.isArray(p?.items)&&p.items.length<=12&&p.items.every(x=>x?.date===date),'日別下書きには同じ作業日の領収書を12枚まで付けられます。');
         need(!e || (Array.isArray(e.records)&&e.records.length<=300&&e.records.every(x=>x?.date===date)&&obj(e.days)&&Object.keys(e.days).every(x=>x===date)&&e.selectedDate===date),'日別下書きのETC明細の日付を確認してください。');
         const data=fields(d,['id','version','submitDate','ssName','employeeName','destCompany','destAddress','destination','rows','parkingReceipts','etcEvidence','workDate','parkingStatus']);
+        if(d.dailyTrashed){data.dailyTrashed=true;if(d.dailyCorrectedTo){need(dateOk(d.dailyCorrectedTo)&&d.dailyCorrectedTo!==date,'訂正先を確認してください。');data.dailyCorrectedTo=d.dailyCorrectedTo;}}
         need(['submitDate','ssName','employeeName','destCompany','destAddress','destination'].every(k=>short(data[k])), '精算書の基本情報が正しくありません。');
         const rowKeys='date month day destCompany destAddress distance gasCost highway highwayCount parking transport other ship train air hotel hotelName etcKeys etcEntries etcPdfFingerprint parkingImports highwayReview'.split(' ');
         data.rows=d.rows.map(row=>fields(row,rowKeys));
@@ -87,17 +93,32 @@ const DailyDraft = (() => {
     const hash=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
     const json=x=>new Blob([JSON.stringify(x)],{type:'application/json'});
     const signature=d=>hash(json(compact(d)));
+    const driveStatus=d=>d?.dailyPurged?'purged':d?.dailyTrashed?'trash':d?.parkingStatus;
+    function correct(d,date,now) {
+        need(!d?.dailyTrashed && dateOk(date) && date!==d.workDate, '別の作業日を選んでください。');
+        const payload=compact(d), row=payload.rows[0];
+        need(!payload.parkingReceipts.items.length && !payload.etcEvidence?.records.length &&
+            !Object.keys(payload.etcEvidence?.days||{}).length && !row.etcPdfFingerprint &&
+            !row.etcKeys?.length && !row.etcEntries?.length && !Object.keys(row.parkingImports||{}).length,
+            '日付のある証憑やETCルートが付いています。正しい日で証憑を確認し直すため、自動で日付は変えません。');
+        const nextRow={...row,date,month:String(Number(date.slice(5,7))),day:String(Number(date.slice(8)))};
+        const replacement={...start({...payload,rows:[nextRow],etcEvidence:null},'waiting'),
+            date:new Date(now).toLocaleString('ja-JP'),createdAt:now,updatedAt:now,dailyDirty:true,
+            dailyCorrectedFrom:d.dailyBase?d.workDate:undefined,dailyAccount:d.dailyAccount||''};
+        const old={...d,dailyTrashed:true,dailyCorrectedTo:date,dailyDirty:true};
+        return {old,replacement};
+    }
     async function encode(d,base) {
         need(base===''||hex.test(base),'共有版を確認してください。');
         const draft=compact(d), content=await signature(draft),blob=json({schema:1,base,content,draft});
         need(blob.size<=max,'日別下書きは約5MBまで同期できます。端末の控えはそのままです。');
-        return {blob,hash:await hash(blob),content,date:draft.workDate,base,status:draft.parkingStatus};
+        return {blob,hash:await hash(blob),content,date:draft.workDate,base,status:driveStatus(draft)};
     }
     async function decode(blob,meta) {
         need(blob.size>0&&blob.size<=max&&await hash(blob)===meta.hash,'Driveの下書きが保存時の内容と一致しません。');
         const p=JSON.parse(await blob.text());
         validateTree(p);
-        need(p.schema===1&&p.base===meta.base&&p.content===meta.content&&p.draft?.workDate===meta.date&&p.draft?.parkingStatus===meta.status&&await signature(p.draft)===meta.content,'共有された下書きの情報が一致しません。');
+        need(p.schema===1&&p.base===meta.base&&p.content===meta.content&&p.draft?.workDate===meta.date&&driveStatus(p.draft)===meta.status&&await signature(p.draft)===meta.content,'共有された下書きの情報が一致しません。');
         return compact(p.draft);
     }
     function groups(files) {
@@ -108,18 +129,23 @@ const DailyDraft = (() => {
         }
         return [...days].sort(([a],[b])=>b.localeCompare(a)).map(([date,versions])=>{
             const parents=new Set(), entries=[...versions.values()];
-            let roots=0,broken=false;
-            for(const f of entries)if(f.base){parents.add(f.base);if(!versions.has(f.base)||f.base===f.hash)broken=true;}else roots++;
+            for(const f of entries)if(f.base)parents.add(f.base);
             const heads=entries.filter(f=>!parents.has(f.hash));
-            // Only support a single connected chain. Forks stay intact on Drive.
-            if(heads.length===1&&roots===1&&!broken){
-                let at=heads[0],seen=new Set();
-                while(at&&!seen.has(at.hash)){seen.add(at.hash);at=versions.get(at.base);}
-                broken=seen.size!==entries.length;
+            const chain=[], seen=new Set();
+            let at=heads.length===1?heads[0]:null, valid=false, passedPurge=false;
+            while(at&&!seen.has(at.hash)){
+                seen.add(at.hash);chain.push(at);
+                passedPurge ||= at.status==='purged';
+                if(!at.base){valid=true;break;}
+                const prior=versions.get(at.base);
+                if(!prior){valid=passedPurge;break;}
+                // A purge marks the end of an explicitly trashed copy.
+                if(at.status==='purged' && prior.status!=='trash')break;
+                at=prior;
             }
-            return {date,head:heads.length===1&&roots===1&&!broken?heads[0]:null,heads,versions};
+            return {date,head:valid&&seen.size===entries.length?heads[0]:null,heads,versions,chain};
         });
     }
-    return {max,statuses,dateOk,id,accountOk,start,compact,signature,encode,decode,groups};
+    return {max,statuses,dateOk,id,accountOk,start,compact,signature,encode,decode,groups,correct,purgeMarker};
 })();
 if(typeof module!=='undefined')module.exports=DailyDraft;
