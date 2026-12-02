@@ -46,6 +46,21 @@ const DriveTransfer = (() => {
         if (typeof url!=='string' || !appdataUrl.test(url) || ['GET','POST','PATCH'].indexOf(method)<0) return Promise.reject(coded('許可されていない通信先です。','bad_url'));
         return request(url,options,consume);
     }
+    // Never authorize a general DELETE. Recheck app namespace, file ID and exact
+    // immutable revision name with the same token immediately before deletion.
+    async function deleteDailyRevision(id,name) {
+        if(!AppProfile.staging||AppProfile.channel!=='gyomupro-staging'||!(/^[\w-]{1,250}$/.test(id))||
+           !/^day-20\d{2}-\d\d-\d\d-(waiting|ready|trash|purged)-[a-f0-9]{64}-[a-f0-9]{64}-(root|[a-f0-9]{64})\.json$/.test(name))
+            throw new Error('完全削除できる日別下書きではありません。');
+        const before=state(), url=api+'files/'+id;
+        const file=await request(url+'?fields=id,name,appProperties,spaces,trashed',{},r=>r.json());
+        const after=state();
+        if(!before.connected||before.session!==after.session||before.email!==after.email||
+            file.id!==id||file.name!==name||file.trashed!==false||!file.spaces?.includes('appDataFolder')||
+            file.appProperties?.app!=='CULODailyExpenseStage1'||file.appProperties?.channel!=='gyomupro-staging')
+            throw new Error('削除対象の確認ができません。');
+        await request(url,{method:'DELETE'},async()=>{});
+    }
     function applyDriveToken(response, need) {
         const id=configured();
         if (!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return Promise.reject(new Error('先に「Googleカレンダー」の初回設定で、この端末にも同じOAuthクライアントIDを保存してください。'));
@@ -145,5 +160,5 @@ const DriveTransfer = (() => {
         });
     }
     window.addEventListener('pagehide',disconnect);
-    return {prepare,connect,acceptToken,disconnect,state,list,send,receive,acknowledge,appdataRequest};
+    return {prepare,connect,acceptToken,disconnect,state,list,send,receive,acknowledge,appdataRequest,deleteDailyRevision};
 })();

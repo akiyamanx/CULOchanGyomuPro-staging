@@ -11,7 +11,7 @@ const server=http.createServer((req,res)=>{
 });
 const originals=[], actor='owner@example.test', other='other@example.test';
 const date='2026-03-04', image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfnoAAAAASUVORK5CYII=';
-let pause, corrupt=false;
+let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
@@ -33,9 +33,18 @@ let pause, corrupt=false;
                 const body=sections[2].split('\r\n\r\n')[1].slice(0,-2);
                 assert.deepEqual(metadata.parents,['appDataFolder']);
                 assert.deepEqual(metadata.appProperties,{app:'CULODailyExpenseStage1',channel:'gyomupro-staging'});
-                const f={id:'test_'+(originals.length+1),name:metadata.name,mimeType:metadata.mimeType,size:Buffer.byteLength(body)};
+                const f={id:'test_'+(++removeId),name:metadata.name,mimeType:metadata.mimeType,size:Buffer.byteLength(body)};
                 if(pause)await pause();
                 originals.push({owner,f,body});return reply(f);
+            }
+            if(req.method()==='DELETE'||url.searchParams.get('fields')==='id,name,appProperties,spaces,trashed'){
+                const index=originals.findIndex(x=>x.owner===owner&&x.f.id===url.pathname.split('/').pop());
+                assert.ok(index>=0);
+                if(req.method()==='DELETE'){
+                    if(deleteBudget--<=0)return route.fulfill({status:503,body:''});
+                    originals.splice(index,1);return route.fulfill({status:204,body:''});
+                }
+                return reply({...originals[index].f,appProperties:{app:'CULODailyExpenseStage1',channel:'gyomupro-staging'},spaces:['appDataFolder'],trashed:false});
             }
             if(url.searchParams.get('alt')==='media'){
                 const file=originals.find(x=>x.owner===owner&&x.f.id===url.pathname.split('/').pop());
@@ -191,7 +200,54 @@ let pause, corrupt=false;
  const itemizedPdf=await B.evaluate(()=>window.dailyPdfReport);
  assert.match(itemizedPdf[0],/640円\s+450円\s+640円\s+3枚/);
  assert.match(itemizedPdf[0],/総合計: 1,730円/);
+ // Correct from the currently opened draft without letting a same-day target be overwritten.
+ const corrected='2026-03-08', list=(p,d)=>p.locator('#dailyDraftList li').filter({hasText:d}),
+       bin=(p,d)=>p.locator('#dailyTrashList li').filter({hasText:d}), online=(p,d)=>p.locator('#dailyDriveList li').filter({hasText:d});
+ const correction=async (p,target)=>{await tollLocal(p).getByRole('button',{name:'日付を訂正'}).click();await p.locator('#dailyCorrectDate').fill(target);await p.locator('#dailyCorrectApply').click();};
+ await correction(B,date);await status(B,/訂正先に下書き/);
+ assert.equal((await B.evaluate(id=>ExpenseDraftStore.get(id),tollId)).dailyTrashed,undefined);
+ await B.locator('#dailyCorrectCancel').click();
+ await correction(B,corrected);await status(B,/に訂正しました/);
+ assert.equal(await tollLocal(B).count(),0);
+ const updated=await B.evaluate(d=>ExpenseDraftStore.get('daily_'+d),corrected);
+ assert.equal(updated.rows[0].highway,itemized);assert.equal(updated.parkingStatus,'waiting');
+ await list(B,corrected).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();
+ await status(B,/ゴミ箱の状態を先に/);
+ await B.locator('#dailyTrash summary').click();
+ await bin(B,tollDate).getByRole('button',{name:'元に戻す'}).click();await status(B,/二重計上/);
+ await bin(B,tollDate).getByRole('button',{name:'ゴミ箱の状態をDriveへ'}).click();await status(B,/同期しました/);
+ await list(B,corrected).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();await status(B,/同期しました/);
+ await A.locator('#dailyDraftNew').click();await refresh(A);
+ await online(A,tollDate).getByRole('button',{name:'ゴミ箱の状態を端末に取り込む'}).click();await status(A,/ゴミ箱の状態をこの端末に反映/);
+ assert.equal(await tollLocal(A).count(),0);
+ // Simulate a transport failure mid-purge, retry from the verified marker, and reflect only on this copy.
+ deleteBudget=1;
+ await bin(B,tollDate).getByRole('button',{name:'完全に削除'}).click();await status(B,/503/);
+ await refresh(B);
+ assert.match(await online(B,tollDate).innerText(),/削除処理中|完全削除済み/);
+ deleteBudget=Infinity;
+ await online(B,tollDate).getByRole('button',{name:'Driveの完全削除を再開'}).click();await status(B,/完全削除が完了/);
+ const keep=originals.filter(x=>x.f.name.startsWith('day-'+tollDate+'-'));
+ assert.equal(keep.length,1);assert.equal(JSON.parse(keep[0].body).draft.dailyPurged,true);
+ assert.ok(!keep[0].body.includes('1730')&&!keep[0].body.includes('rows'));
+ assert.equal(originals.filter(x=>x.f.name.startsWith('day-'+date+'-')).length,2);
+ for(const p of [B,A]){
+    await refresh(p);await online(p,tollDate).getByRole('button',{name:'削除をこの端末に反映'}).click();
+    await status(p,/削除をこの端末に反映しました/);
+    assert.equal(await p.evaluate(id=>ExpenseDraftStore.get(id),tollId),undefined);
+ }
+ // The local-only bin supports restore and fully deleting without Drive.
+ const only='2026-03-09';
+ await A.locator('#dailyDraftNew').click();
+ await row(A).locator('.exp-date').fill(only);await row(A).locator('.exp-parking').fill('300');
+ await A.locator('#dailyParkingStatus').selectOption('waiting');await A.locator('#draftReceiptSource').selectOption('none');
+ await A.locator('#dailyDraftCreate').click();
+ await list(A,only).getByRole('button',{name:'ゴミ箱へ移す'}).click();await status(A,/ゴミ箱に移しました/);
+ await bin(A,only).getByRole('button',{name:'元に戻す'}).click();await status(A,/元に戻しました/);
+ await list(A,only).getByRole('button',{name:'ゴミ箱へ移す'}).click();await status(A,/ゴミ箱に移しました/);
+ await bin(A,only).getByRole('button',{name:'完全に削除'}).click();await status(A,/完全に削除しました/);
+ assert.equal(await A.evaluate(d=>ExpenseDraftStore.get('daily_'+d),only),undefined);
  assert.deepEqual([...desktop.errors,...mobile.errors],[]);
- console.log('PASS: two device profiles, date scoping, images and ETC, dedupe, corrupt data, account isolation, stale write, monthly PDF, reload, itemized toll hold and release');
+ console.log('PASS: two device profiles, date scoping, images and ETC, dedupe, corrupt data, account isolation, stale write, monthly PDF, reload, itemized toll hold and release, date correction, trash, restore, and resumable scoped purge');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

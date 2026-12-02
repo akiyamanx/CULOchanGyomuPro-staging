@@ -202,6 +202,7 @@ const ExpensePdf = (() => {
         if (busy) throw new Error('PDFを作成中です。');
         const dates=new Set(), rows=[], labels=new Set(), namePairs=new Set();
         for(const draft of drafts){
+            if(draft.dailyTrashed||draft.dailyPurged)throw new Error('ゴミ箱や削除済みの下書きは出力できません。');
             const data=DailyDraft.compact(draft), date=data.workDate, row=HighwayReview.unpack(data.rows[0]);
             if(!date.startsWith(month+'-')||dates.has(date)||data.parkingStatus!=='ready'||HighwayReview.status(row.highwayReview)==='hold')
                 throw new Error('確認済みで、保留のない日付だけを選んでください。');

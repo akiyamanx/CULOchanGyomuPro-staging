@@ -3,13 +3,13 @@
 const DailyDraftDrive = (() => {
     const app='CULODailyExpenseStage1', channel='gyomupro-staging';
     const api='https://www.googleapis.com/drive/v3/files',upload='https://www.googleapis.com/upload/drive/v3/files';
-    const pattern=/^day-([0-9-]{10})-(waiting|ready)-([a-f0-9]{64})-([a-f0-9]{64})-(root|[a-f0-9]{64})\.json$/;
+    const pattern=/^day-([0-9-]{10})-(waiting|ready|trash|purged)-([a-f0-9]{64})-([a-f0-9]{64})-(root|[a-f0-9]{64})\.json$/;
     function meta(file) {
         const m=typeof file.name==='string'&&file.name.match(pattern),size=Number(file.size);
         if(!m||!DailyDraft.dateOk(m[1])||typeof file.id!=='string'||!(/^[\w-]{1,250}$/.test(file.id))||
            !Number.isSafeInteger(size)||size<=0||size>DailyDraft.max||file.mimeType!=='application/json')
             throw new Error('Driveの日別下書きの一覧に確認できない項目があります。上書きはしていません。');
-        return {id:file.id,date:m[1],status:m[2],hash:m[3],content:m[4],base:m[5]==='root'?'':m[5],size};
+        return {id:file.id,name:file.name,date:m[1],status:m[2],hash:m[3],content:m[4],base:m[5]==='root'?'':m[5],size};
     }
     function open(session) {
         function check() {
@@ -35,7 +35,7 @@ const DailyDraftDrive = (() => {
                 if(rows.length>2000||tokens.size>=24||token&&tokens.has(token))throw new Error('Driveの一覧を最後まで確認できません。');
                 tokens.add(token);
             }while(token);
-            return DailyDraft.groups(rows);
+            return DailyDraft.groups(rows).map(g=>({...g,files:rows.filter(r=>r.date===g.date)}));
         }
         const find=async date=>(await list(date.slice(0,7))).find(d=>d.date===date);
         async function read(item) {
@@ -51,9 +51,17 @@ const DailyDraftDrive = (() => {
             });
         }
         const conflict=()=>new Error('別の端末で内容が更新されています。自動で上書きせず、両方を残しました。');
-        async function send(draft) {
-            const base=draft.dailyBase||'',packet=await DailyDraft.encode(draft,base);
-            const latest=await find(packet.date);
+        async function send(draft, {purge=false,newAfterPurge=''}={}) {
+            let base=draft.dailyBase||'';
+            const latest=await find(draft.workDate);
+            if(newAfterPurge){
+                if(base||latest?.head?.status!=='purged'||latest.head.hash!==newAfterPurge||latest.chain.length!==1||
+                    draft.dailyTrashed||draft.dailyPurged)throw conflict();
+                await read(latest.head);base=newAfterPurge;
+            }
+            if(draft.dailyPurged&&(!purge||latest?.head?.status!=='trash'||latest.head.hash!==base))throw conflict();
+            if(latest?.head?.status==='purged'&&!newAfterPurge)throw new Error('この日はDriveで完全削除済みです。以前の控えは再送できません。');
+            const packet=await DailyDraft.encode(draft,base);
             if(latest&&!latest.head)throw conflict();
             if(latest?.head?.content===packet.content){
                 await read(latest.head);
@@ -76,13 +84,41 @@ const DailyDraftDrive = (() => {
             await read(after.head);
             return after.head.hash;
         }
+        async function purge(date,expected) {
+            let group=await find(date);
+            if(group?.head?.hash!==expected)throw conflict();
+            let marker=group.head;
+            if(marker.status==='trash'){
+                await read(marker);
+                const hash=await send({...DailyDraft.purgeMarker(date),dailyBase:marker.hash},{purge:true});
+                group=await find(date);
+                if(group?.head?.hash!==hash)throw conflict();
+                marker=group.head;
+            }
+            if(marker.status!=='purged')throw conflict();
+            await read(marker);
+            // Only remove predecessors, oldest first. A partial failure leaves a
+            // verifiable purge marker and the next attempt resumes cleanup.
+            const limit=group.files.length;
+            for(let i=0;i<limit;i++){
+                group=await find(date);
+                if(group?.head?.hash!==marker.hash)throw conflict();
+                const ancestor=group.chain.slice(1).at(-1);
+                if(!ancestor)return marker.hash;
+                const item=group.files.find(f=>f.hash===ancestor.hash);
+                if(!item)throw conflict();
+                check();await DriveTransfer.deleteDailyRevision(item.id,item.name);check();
+            }
+            throw new Error('Driveの完全削除を確認できません。ゴミ箱から再確認してください。');
+        }
         async function receive(date,expected) {
             const current=await find(date);
             if(!current?.head||current.head.hash!==expected)throw conflict();
+            if(current.head.status==='purged'&&current.chain.length>1)throw new Error('Driveの完全削除を先に完了してください。');
             const draft=await read(current.head);
             return {draft,head:current.head,versions:current.versions};
         }
-        return {list,send,receive,check};
+        return {list,send,receive,purge,check};
     }
     return {open};
 })();
