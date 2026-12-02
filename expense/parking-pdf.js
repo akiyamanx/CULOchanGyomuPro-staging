@@ -52,10 +52,10 @@ const ParkingPdf = (() => {
         document.getElementById('parkingPdfShare').onclick=async()=>{try {await navigator.share({files:[new File([pdfBlob],fileName,{type:'application/pdf'})],title:'駐車場利用明細'});}catch(error){if(error.name!=='AbortError')alert('共有できませんでした。「PDFを保存」から添付できます。');}};
         dialog.addEventListener('close',()=>{if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl='';pdfBlob=null;document.getElementById('parkingPdfPages').replaceChildren();});
     }
-    async function generate(snapshot) {
+    async function generate(snapshot,options={}) {
         if (!snapshot) await ParkingManager.settled();
         const items=snapshot ? snapshot.items : ParkingManager.getSelectedItems(),problem=ParkingDocument.validate(items);
-        if(problem){alert(problem);return;}
+        if(problem){if(options.inline)throw new Error(problem);alert(problem);return;}
         const count=Number(snapshot ? snapshot.pageSize : document.getElementById('parkingPageSize')?.value)===4?4:6,pages=ParkingDocument.pages(items,count);
         const title=snapshot?.title || '駐車場利用明細';
         AppCore.showLoading('提出用PDFを準備中…');
@@ -77,7 +77,7 @@ const ParkingPdf = (() => {
             document.getElementById('parkingPdfSummary').textContent=(snapshot ? (snapshot.sourceLabel || '下書きの領収書')+' ／ ' : '')+'A4横向き・1ページ'+count+'枚配置 ／ 領収書'+items.length+'枚・全'+pages.length+'ページ';
             document.getElementById('parkingPdfShare').hidden=!(navigator.canShare && navigator.canShare({files:[new File([pdfBlob],fileName,{type:'application/pdf'})]}));
             dialog.showModal();
-        }catch(error){alert('PDFを作成できませんでした。\n'+error.message);}
+        }catch(error){if(options.inline)throw new Error('領収書PDFを開けませんでした。'+error.message);alert('PDFを作成できませんでした。\n'+error.message);}
         finally{AppCore.hideLoading();}
     }
     return {generate};

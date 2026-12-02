@@ -419,3 +419,16 @@
 .daily-items li { border-block-start: 1px solid #b5cee2; padding-block: .6rem; overflow-wrap: anywhere; }
 .daily-items li label { display: flex; gap: .4rem; align-items: center; min-height: 44px; }
 #dailyDraftStatus { color: #164269; overflow-wrap: anywhere; }
+
+/* Daily draft feedback stays next to its controls, even after the list updates. */
+.daily-feedback { margin: .45rem 0 .65rem; padding: .55rem .7rem; border-inline-start: 3px solid #35728d; border-radius: .25rem; background: #edf6fb; color: #173c50; overflow-wrap: anywhere; }
+.daily-feedback-error { border-inline-start-color: #ab2b26; background: #fff2ef; color: #7a221c; }
+.daily-readonly { background: #f6f8fa; color: #24384a; border: 1px solid #bdcbd5; border-radius: .5rem; padding: .7rem; margin-block: .45rem; }
+.daily-readonly dl { display: grid; grid-template-columns: minmax(5.5em, 1fr) minmax(0, 2fr); gap: .35rem .55rem; margin: .6rem 0; }
+.daily-readonly dt { font-weight: 600; }
+.daily-readonly dd { margin: 0; overflow-wrap: anywhere; }
+.daily-readonly ul { margin-block: .3rem; padding-inline-start: 1.2rem; }
+.daily-readonly li { border: 0; padding: .2rem 0; }
+.daily-danger { margin-block: .55rem .2rem; }
+.daily-danger summary, .daily-danger .btn { min-height: 44px; }
+#dailyDraftCommands { min-inline-size: 0; }
