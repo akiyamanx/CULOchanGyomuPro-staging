@@ -125,3 +125,19 @@ test('individual scan rotation is separate from page orientation and saved overl
     assert.match(scanner,/cropImage\(quad,turn\(\),2400\)/);
     assert.match(scanner,/\{layout:layout\.value,angle\}\)/);
 });
+
+test('expense modes show one panel and update pressed state without touching input',()=>{
+    const {app,node,calls,AppCore}=fixture();AppCore.switchTab('expense');
+    node('expDestCompany').value='入力途中の現場';
+    for(const [mode,suffix] of [['drafts','Drafts'],['pdf','Pdf'],['input','Input']]){
+        assert.equal(app.showExpense(mode),true);
+        for(const other of ['Drafts','Pdf','Input'])
+            assert.equal(node('expense'+other+'Pane').hidden,other!==suffix);
+        assert.ok(calls.some(c=>c[0]==='expenseSelect'+suffix&&c[1]==='aria-pressed'&&c[2]==='true'));
+        assert.equal(node('expDestCompany').value,'入力途中の現場');
+    }
+    app.showExpense('drafts');
+    app.jumpExpense('expenseDetailsTitle');
+    assert.equal(node('expenseInputPane').hidden,false);
+    assert.equal(node('expenseDraftsPane').hidden,true);
+});

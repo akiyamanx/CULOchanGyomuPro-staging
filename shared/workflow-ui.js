@@ -6,6 +6,21 @@ const WorkflowUI = (() => {
     let parkingRequested = false;
     const expenseTargets = new Set(['importTitle', 'expenseDetailsTitle', 'expenseFinishTitle']);
 
+    const expenseModes = {input:'Input', drafts:'Drafts', pdf:'Pdf'};
+    function showExpense(mode, {focus=true}={}) {
+        if (!Object.hasOwn(expenseModes, mode) || document.getElementById('expenseOverview').hidden) return false;
+        for (const [name, suffix] of Object.entries(expenseModes)) {
+            document.getElementById('expense'+suffix+'Pane').hidden = name !== mode;
+            document.getElementById('expenseSelect'+suffix).setAttribute('aria-pressed', String(name===mode));
+        }
+        if (focus) {
+            const heading = document.getElementById('expense'+expenseModes[mode]+'Heading');
+            heading.focus({preventScroll:true});
+            document.querySelector('.expense-mode-nav')?.scrollIntoView({block:'start',behavior:'instant'});
+        }
+        return true;
+    }
+
     function openRouteImport() {
         AppCore.switchTab('expense');
         const section = document.getElementById('routeImport');
@@ -16,6 +31,7 @@ const WorkflowUI = (() => {
 
     function jumpExpense(id) {
         if (!expenseTargets.has(id) || document.getElementById('expenseOverview').hidden) return;
+        showExpense('input',{focus:false});
         const heading = document.getElementById(id);
         heading.focus({ preventScroll: true });
         heading.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -110,7 +126,7 @@ const WorkflowUI = (() => {
                 document.getElementById('expenseOverview').hidden = parkingRequested;
                 document.getElementById('tab-expense').setAttribute('aria-labelledby', headingId);
                 heading = document.getElementById(headingId);
-                if (!parkingRequested) MapExpenseForm.init();
+                if (!parkingRequested) { showExpense('input',{focus:false}); MapExpenseForm.init(); }
             } else {
                 heading = document.querySelector('#tab-' + event.detail + ' h2');
             }
@@ -125,5 +141,5 @@ const WorkflowUI = (() => {
             .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     }
 
-    return { init, openRouteImport, openParking, jumpExpense };
+    return { init, openRouteImport, openParking, jumpExpense, showExpense };
 })();

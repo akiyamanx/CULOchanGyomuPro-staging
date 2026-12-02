@@ -294,3 +294,19 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
     .parking-task-flow .parking-intake-actions { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 .parking-task-flow .parking-intake-actions > .btn { display: flex; justify-content: center; align-items: center; text-align: center; }
+
+/* Expense workspace: one task at a time, including on a narrow split screen. */
+.expense-mode-nav { max-width: 740px; gap: 8px; scroll-margin-top: 12px; }
+.expense-mode-nav button { min-height: 52px; padding: .45rem; }
+.expense-mode-nav button[aria-pressed="true"] { background: #235e8b; border-color: #235e8b; color: #fff; }
+.expense-mode-nav button[aria-pressed="true"] b { background: #fff; color: #235e8b; }
+.expense-mode-nav button:focus-visible { outline: 3px solid #996527; outline-offset: 2px; }
+.expense-mode[hidden] { display: none !important; }
+.expense-mode { min-width: 0; }
+.expense-mode-head { padding: .8rem 1rem; margin: 0 0 1rem; border-radius: 8px; border-inline-start: 5px solid #235e8b; background: #edf5fb; color: #193c56; }
+.expense-mode-head h3 { margin: 0 0 .2rem; font-size: 1.15rem; }
+.expense-mode-head p { margin: 0; }
+#expenseDraftsPane .expense-mode-head { background: #eff6f1; border-inline-start-color: #487767; color: #264e3c; }
+#expensePdfPane .expense-mode-head { background: #fbf4e8; border-inline-start-color: #926624; color: #503513; }
+#expenseDraftsPane, #expensePdfPane { max-width: 840px; }
+#expenseDraftsPane > .panel-card, #expensePdfPane > .panel-card { margin-bottom: 16px; }

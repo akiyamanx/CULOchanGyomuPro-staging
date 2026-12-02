@@ -8,10 +8,10 @@ const DailyDraftUI = (() => {
     let origin=null, notice=null;
     const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
     function placeNotice(){
-        const panel=el('dailyDraftPanel'), status=el('dailyDraftStatus');
+        const panel=el('expenseOverview'), status=el('dailyDraftStatus');
         const anchors=[...panel.querySelectorAll('[data-feedback]')];
         const target=notice?.scope && (anchors.find(x=>x.dataset.feedback===notice.scope.key)||el(notice.scope.fallback));
-        for(const n of new Set([...anchors,...['dailyListResult','dailyTrashResult','dailyDriveResult','dailyCorrectionResult'].map(el)])){
+        for(const n of new Set([...anchors,...['dailyListResult','dailyTrashResult','dailyDriveResult','dailyCorrectionResult','dailyPdfResult'].map(el)])){
             const active=n===target&&!!notice?.message;
             n.hidden=!active;n.textContent=active?notice.message:'';
             n.classList.toggle('daily-feedback-error',!!(active&&notice.error));
@@ -30,17 +30,24 @@ const DailyDraftUI = (() => {
     function button(label,action,source=null) {
         const b=node('button',label);b.type='button';b.className='btn btn-secondary';b.onclick=()=>run(action,source,label);return b;
     }
+    function actionControl(label,action,source,style='btn btn-secondary'){
+        const item=node('div','');item.className='daily-action-control';
+        const key=source.key+':'+label;
+        const control=button(label,action,{...source,key});control.className=style;
+        item.append(control);addFeedback(item,key);
+        return item;
+    }
     async function run(action,source=null,label='操作') {
         if(busy)return;
         origin=source;
         if(ExpenseManager.isBusy()){
             say('別の処理が進行中です。終わってから「'+label+'」をもう一度押してください。',true);origin=null;return;
         }
-        busy=true;el('dailyDraftCommands').disabled=true;
+        busy=true;el('dailyDraftCommands').disabled=true;el('dailyDraftPdf').disabled=true;
         const progress=label+'：処理中…';say(progress);
         try{await action();if(notice?.message===progress)say(label+'：完了しました。');}
         catch(error){say(error.message||'操作できませんでした。もう一度お試しください。',true);}
-        finally{busy=false;el('dailyDraftCommands').disabled=false;origin=null;}
+        finally{busy=false;el('dailyDraftCommands').disabled=false;el('dailyDraftPdf').disabled=false;origin=null;}
     }
     function reportSave(message,error=false){
         const result=el('dailyDraftSaveResult');result.textContent=message;result.hidden=false;
@@ -101,9 +108,9 @@ const DailyDraftUI = (() => {
         render();
     }
     function render() {
-        const host=el('dailyDraftList'), cloud=el('dailyDriveList'), target=month();
-        const checked=new Set([...host.querySelectorAll('input:checked')].map(x=>x.value));
-        host.replaceChildren();cloud.replaceChildren();
+        const host=el('dailyDraftList'), cloud=el('dailyDriveList'), pdfList=el('dailyPdfList'), target=month();
+        const checked=new Set([...pdfList.querySelectorAll('input:checked')].map(x=>x.value));
+        host.replaceChildren();cloud.replaceChildren();pdfList.replaceChildren();
         const all=local.filter(d=>d.workDate.startsWith(target+'-'));
         const rows=all.filter(d=>!d.dailyTrashed), trash=el('dailyTrashList');
         trash.replaceChildren();
@@ -121,16 +128,15 @@ const DailyDraftUI = (() => {
             const inspect=button('内容を見る',()=>showTrashDetails(d,inspect,details),source);
             inspect.className='btn btn-primary';
             inspect.setAttribute('aria-expanded','false');inspect.setAttribute('aria-controls',details.id);
-            actions.append(inspect,button('元に戻す',()=>setTrash(d,false),source));
-            if(d.receiptCount)actions.append(button('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
+            actions.append(inspect,actionControl('元に戻す',()=>setTrash(d,false),source));
+            if(d.receiptCount)actions.append(actionControl('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
             if(d.dailyBase || d.dailyCorrectedTo){
-                const sync=button(trashSyncLabel,()=>send(d),source);
+                const sync=actionControl(trashSyncLabel,()=>send(d),source);
                 actions.append(sync);
             }
             const danger=node('details','');danger.className='reset-details daily-danger';
             danger.append(node('summary','削除オプション'));
-            const remove=button('完全に削除',()=>purgeLocal(d),source);
-            remove.className='btn btn-danger-quiet';
+            const remove=actionControl('完全に削除',()=>purgeLocal(d),source,'btn btn-danger-quiet');
             danger.append(node('p','元に戻せません。領収書やETC証明書の原本は削除しません。'),remove);
             box.append(actions,details,danger);addFeedback(box,source.key);trash.append(box);
         }
@@ -142,15 +148,19 @@ const DailyDraftUI = (() => {
             box.append(title,node('p',dayLabel+supporting+(d.dailyDirty?' ／ 端末に保存・未同期':' ／ Drive同期済み')));
             const actions=node('div','');actions.className='daily-actions';
             const source=scope('local',d.id,'dailyListResult');
-            actions.append(button('開く・修正',async()=>{const workDate=await ExpenseManager.loadDraft(d.id,{inline:true});if(!workDate)return skip();say(workDate+' の下書きを編集欄に読み込みました。');},source),button('保存済みの内容をDriveへ',()=>send(d),source));
-            if(d.receiptCount)actions.append(button('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
-            actions.append(button('日付を訂正',()=>openCorrection(d),source),button('ゴミ箱へ移す',()=>setTrash(d,true),source));
+            actions.append(actionControl('開く・修正',async()=>{const workDate=await ExpenseManager.loadDraft(d.id,{inline:true});if(!workDate)return skip();say(workDate+' の下書きを編集欄に読み込みました。');},source),actionControl('保存済みの内容をDriveへ',()=>send(d),source));
+            if(d.receiptCount)actions.append(actionControl('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
+            actions.append(actionControl('日付を訂正',()=>openCorrection(d),source),actionControl('ゴミ箱へ移す',()=>setTrash(d,true),source));
             box.append(actions);
-            if(d.parkingStatus==='ready'&&!d.highwayHoldCount){
-                const label=node('label',''), c=document.createElement('input');c.type='checkbox';c.value=d.id;c.checked=checked.has(d.id);
-                label.append(c,document.createTextNode(' '+d.workDate+' を月別PDFに含める'));box.append(label);
-            }
             addFeedback(box,source.key);host.append(box);
+        }
+        const eligible=rows.filter(d=>d.parkingStatus==='ready'&&!d.highwayHoldCount);
+        if(!eligible.length)pdfList.append(node('li','この月に出力できる確認済みの日はありません。「下書きの続き」から確認してください。'));
+        for(const d of eligible){
+            const item=node('li',''), label=node('label',''), c=document.createElement('input');
+            c.type='checkbox';c.value=d.id;c.checked=checked.has(d.id);
+            label.append(c,document.createTextNode(d.workDate+(d.destCompany?' ｜ '+d.destCompany:'')+' を月別PDFに含める'));
+            item.append(label);pdfList.append(item);
         }
         const account=DriveTransfer.state(), same=remoteScope?.month===target&&remoteScope?.email===account.email&&remoteScope?.session===account.session;
         if(!same){placeNotice();return;}
@@ -160,12 +170,12 @@ const DailyDraftUI = (() => {
             const b=node('li',''), source=scope('drive',group.date,'dailyDriveResult');
             if(group.head?.status==='purged'){
                 b.append(node('strong',group.date+(group.chain.length>1?' ｜ 削除処理中':' ｜ 完全削除済み')));
-                if(group.chain.length>1)b.append(button('Driveの完全削除を再開',()=>resumePurge(group),source));
-                if(group.chain.length===1&&all.some(d=>d.workDate===group.date&&d.dailyBase))b.append(button('削除をこの端末に反映',()=>receive(group),source));
+                if(group.chain.length>1)b.append(actionControl('Driveの完全削除を再開',()=>resumePurge(group),source));
+                if(group.chain.length===1&&all.some(d=>d.workDate===group.date&&d.dailyBase))b.append(actionControl('削除をこの端末に反映',()=>receive(group),source));
                 addFeedback(b,source.key);cloud.append(b);continue;
             }
             b.append(node('strong',group.date+' ｜ '+(group.head?(group.head.status==='trash'?'ゴミ箱':DailyDraft.statuses[group.head.status]):'複数の更新を検出')));
-            if(group.head)b.append(button(group.head.status==='trash'?'ゴミ箱の状態を端末に取り込む':'この日を端末に取り込む',()=>receive(group),source));
+            if(group.head)b.append(actionControl(group.head.status==='trash'?'ゴミ箱の状態を端末に取り込む':'この日を端末に取り込む',()=>receive(group),source));
             else b.append(node('p','両方の更新をDriveに保持しています。自動で置き換えません。'));
             addFeedback(b,source.key);cloud.append(b);
         }
@@ -353,7 +363,7 @@ const DailyDraftUI = (() => {
         say(group.date+(data.draft.dailyTrashed?' のゴミ箱の状態をこの端末に反映しました。':' を端末に保存しました。「開く・修正」で続けられます。'));
     }
     async function pdf() {
-        const target=month(), ids=[...el('dailyDraftList').querySelectorAll('input:checked')].map(c=>c.value);
+        const target=month(), ids=[...el('dailyPdfList').querySelectorAll('input:checked')].map(c=>c.value);
         if(!ids.length)throw new Error('月別PDFに含めたい確認済みの日にチェックを付けてください。');
         const drafts=await Promise.all(ids.map(id=>ExpenseDraftStore.get(id)));
         if(drafts.some((d,i)=>!unchanged(d,local.find(l=>l.id===ids[i]))))throw new Error('下書きが変更されました。一覧を開き直してください。');
@@ -376,13 +386,19 @@ const DailyDraftUI = (() => {
     }
     function init() {
         if(!enabled()||!el('dailyDraftPanel'))return;
-        el('dailyDraftPanel').hidden=false;el('dailyDraftEditor').hidden=false;
+        el('dailyDraftPanel').hidden=false;el('dailyDraftEditor').hidden=false;el('dailyPdfSection').hidden=false;
         el('dailyDraftMonth').value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).slice(0,7);
-        el('dailyDraftMonth').onchange=()=>{remote=[];remoteScope=null;closeCorrection();say('');render();};
+        el('dailyPdfMonth').value=month();
+        function selectMonth(value){
+            el('dailyDraftMonth').value=value;el('dailyPdfMonth').value=value;
+            remote=[];remoteScope=null;closeCorrection();say('');render();
+        }
+        el('dailyDraftMonth').onchange=()=>selectMonth(month());
+        el('dailyPdfMonth').onchange=()=>selectMonth(el('dailyPdfMonth').value);
         el('dailyDraftCreate').onclick=()=>ExpenseManager.saveDraft({daily:true});
         el('dailyDraftFind').onclick=()=>run(()=>find(),{fallback:'dailyDriveResult'},'Driveの日別下書きを探す');
-        el('dailyDraftPdf').onclick=()=>run(pdf,{fallback:'dailyListResult'},'選んだ日を月別PDFにする');
-        el('dailyDraftNew').onclick=()=>ExpenseManager.clearAll();
+        el('dailyDraftPdf').onclick=()=>run(pdf,{fallback:'dailyPdfResult'},'選んだ日を月別PDFにする');
+        el('dailyDraftNew').onclick=()=>{if(ExpenseManager.clearAll())WorkflowUI.showExpense('input');};
         el('dailyCorrectApply').onclick=()=>run(correct,{fallback:'dailyCorrectionResult'},'訂正して保存');
         el('dailyCorrectCancel').onclick=()=>{closeCorrection();say('');};
         if(typeof DriveTransfer!=='undefined')DriveTransfer.prepare().catch(()=>{});
@@ -391,7 +407,7 @@ const DailyDraftUI = (() => {
     document.addEventListener('DOMContentLoaded',init);
     function showMonth(date) {
         if(month()===date.slice(0,7))return;
-        el('dailyDraftMonth').value=date.slice(0,7);remote=[];remoteScope=null;say('');
+        el('dailyDraftMonth').value=date.slice(0,7);el('dailyPdfMonth').value=month();remote=[];remoteScope=null;say('');
     }
     return {enabled,status,selected,renderLocal,showMonth,reportSave};
 })();

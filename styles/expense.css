@@ -432,3 +432,10 @@
 .daily-danger { margin-block: .55rem .2rem; }
 .daily-danger summary, .daily-danger .btn { min-height: 44px; }
 #dailyDraftCommands { min-inline-size: 0; }
+.daily-action-control { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.daily-action-control:has(.daily-feedback:not([hidden])) { flex-basis: 100%; }
+.daily-action-control > .daily-feedback { margin-top: .3rem; }
+@media (max-width: 720px) {
+    #expenseDraftsPane .daily-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+    #expenseDraftsPane .daily-action-control .btn { width: 100%; }
+}
