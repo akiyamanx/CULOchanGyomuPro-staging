@@ -241,6 +241,8 @@ const ExpenseManager = (() => {
         });
         const grandEl = document.getElementById('expGrandTotal');
         if (grandEl) grandEl.textContent = '¥' + grandTotal.toLocaleString();
+        const pdfTotal = document.getElementById('expPdfTotal');
+        if (pdfTotal) pdfTotal.textContent = '¥' + grandTotal.toLocaleString();
         renderHighwayHolds();
         if (typeof ExpenseDraftReceipts !== 'undefined') ExpenseDraftReceipts.updateHint?.();
     }
@@ -735,7 +737,7 @@ const ExpenseManager = (() => {
             ExpenseDraftReceipts.load(parkingReceipts);
             if(draft.workDate)DailyDraftUI.showMonth(draft.workDate);
             await renderDraftList();
-            if (daily) DailyDraftUI.reportSave(draft.workDate+' の下書きをこの端末に保存しました。別の端末にも反映するには、一覧の「保存済みの内容をDriveへ」を押してください。');
+            if (daily) DailyDraftUI.reportSave(draft.workDate+' の下書きをこの端末に保存しました。別の端末にも反映するには、「下書きの続き」で「保存済みの内容をDriveへ」を押してください。');
             else alert('✅ 精算書と領収書 ' + parkingReceipts.items.length + '枚' + (etcEvidence?.records?.length ? '・ETC ' + etcEvidence.records.length + '件' : '') + (previous ? 'で、この下書きを更新しました。' : 'を下書きに保存しました。'));
             return draft.id;
         } catch(error) {
@@ -796,6 +798,7 @@ const ExpenseManager = (() => {
         if (!draft || draft.dailyTrashed) throw new Error('下書きが見つからないか、ゴミ箱にあります。通常一覧とゴミ箱を確認してください。');
         if (!confirm('現在の入力を破棄して下書きを読み込みますか？')) return;
         if (typeof EtcWorkflow !== 'undefined') await EtcWorkflow.beforeLoad();
+        if(typeof WorkflowUI!=='undefined')WorkflowUI.showExpense?.('input',{focus:false});
         selectDraftForEditing(null);
         _setVal('expSubmitDate', draft.submitDate || new Date().toLocaleDateString('sv-SE'));
         _setVal('expSSName', draft.ssName || '千葉西SS');
@@ -881,6 +884,7 @@ const ExpenseManager = (() => {
     function clearAll() {
         if (_draftBusy || !confirm('すべての入力をクリアしますか？ 保存した下書きは残ります。')) return;
         resetForm();
+        return true;
     }
     function resetForm({afterDelete = false} = {}) {
         selectDraftForEditing(null);

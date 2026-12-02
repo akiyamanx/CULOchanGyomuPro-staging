@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="styles/common.css">
     <link rel="stylesheet" href="styles/receipt.css?v=20261019-2">
-    <link rel="stylesheet" href="styles/expense.css?v=20261203-daily-ui-1">
+    <link rel="stylesheet" href="styles/expense.css?v=20261203-expense-views-1">
     <!-- v2.0追加 - 駐車場利用明細スタイル -->
     <link rel="stylesheet" href="styles/parking.css">
     <link rel="stylesheet" href="styles/parking-workflow.css?v=20261121-3">
@@ -25,7 +25,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-    <link rel="stylesheet" href="styles/workflow.css?v=20261120-expense-3">
+    <link rel="stylesheet" href="styles/workflow.css?v=20261203-expense-views-1">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
     <link rel="stylesheet" href="styles/settings.css?v=20261019-15">
     <link rel="stylesheet" href="styles/request-import.css">
@@ -182,11 +182,14 @@
             </section>
             <div id="expenseOverview">
             <div class="screen-heading"><div><p class="eyebrow">STEP 02 · 経費の記録と精算</p><h2 id="expenseTitle" tabindex="-1">交通費を精算する</h2><p>駐車場の領収書やETCを取り込み、合計を確認してPDFにします。</p></div></div>
-            <nav class="expense-section-nav" aria-label="精算ページ内の移動">
-                <button type="button" onclick="WorkflowUI.jumpExpense('importTitle')"><b>1</b> 取り込み</button>
-                <button type="button" onclick="WorkflowUI.jumpExpense('expenseDetailsTitle')"><b>2</b> 明細確認</button>
-                <button type="button" onclick="WorkflowUI.jumpExpense('expenseFinishTitle')"><b>3</b> 保存・PDF</button>
+            <nav class="expense-section-nav expense-mode-nav" aria-label="精算・PDFで行う作業">
+                <button type="button" id="expenseSelectInput" aria-pressed="true" aria-controls="expenseInputPane" onclick="WorkflowUI.showExpense('input')"><b aria-hidden="true">1</b> 経費を入力</button>
+                <button type="button" id="expenseSelectDrafts" aria-pressed="false" aria-controls="expenseDraftsPane" onclick="WorkflowUI.showExpense('drafts')"><b aria-hidden="true">2</b> 下書きの続き</button>
+                <button type="button" id="expenseSelectPdf" aria-pressed="false" aria-controls="expensePdfPane" onclick="WorkflowUI.showExpense('pdf')"><b aria-hidden="true">3</b> PDFを作る</button>
             </nav>
+            <section id="expenseInputPane" class="expense-mode" aria-labelledby="expenseInputHeading">
+            <header class="expense-mode-head"><h3 id="expenseInputHeading" tabindex="-1">経費を入力</h3><p>領収書やETCを取り込み、日別の明細を確認して保存します。</p>
+            <div class="daily-actions"><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseDetailsTitle')">明細の入力へ</button><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseFinishTitle')">下書きの保存へ</button></div></header>
             <div class="expense-layout"><div class="expense-work">
             <section class="expense-imports" aria-labelledby="importTitle">
                 <h3 class="section-title" id="importTitle" tabindex="-1"><span>1</span> 経費を取り込む</h3>
@@ -224,10 +227,9 @@
                 <button class="btn btn-primary" onclick="ExpenseDraftReceipts.preview()">この下書きの領収書PDFを見る</button>
             </section>
             </div><aside class="expense-finish" aria-label="精算の仕上げ">
-                <h3 class="section-title expense-divider" id="expenseFinishTitle" tabindex="-1"><span>3</span> 保存・PDF出力</h3>
+                <h3 class="section-title expense-divider" id="expenseFinishTitle" tabindex="-1"><span>3</span> 下書きに保存</h3>
                 <section class="panel-card finish-card" aria-labelledby="expenseFinishTitle">
                     <div class="exp-total-display"><div class="exp-total-label">精算する合計</div><div class="exp-total-amount" id="expGrandTotal">¥0</div><p class="section-desc">保留・対象外の高速代を除いた合計</p></div>
-                    <button class="btn btn-primary" onclick="ExpensePdf.generate()">精算書をPDFにする</button>
                     <label class="draft-choice">下書きに付ける領収書<select id="draftReceiptSource" onchange="ExpenseDraftReceipts.updateHint()"><option value="current">駐車場欄で選んだ分</option><option value="loaded" id="draftReceiptLoadedOption" disabled>読み込んだ下書きの分</option><option value="combined" id="draftReceiptCombinedOption" disabled hidden>読み込んだ分 ＋ 今回選んだ分</option><option value="none">領収書を付けない</option></select></label>
                     <p id="draftReceiptHint" class="save-hint" role="status"></p>
                     <div id="draftReceiptReview" aria-label="下書きに付ける領収書の確認" hidden></div>
@@ -244,6 +246,10 @@
                     <p class="save-hint" id="expDraftSaveHint" role="status">精算書と選んだ領収書・ETCの確認内容をまとめて保存します。</p>
                     <details class="reset-details"><summary>入力をやり直す</summary><button class="btn btn-danger-quiet" onclick="ExpenseManager.clearAll()">精算書の入力をクリア</button></details>
                 </section>
+            </aside></div>
+            </section>
+            <section id="expenseDraftsPane" class="expense-mode" aria-labelledby="expenseDraftsHeading" hidden>
+                <header class="expense-mode-head"><h3 id="expenseDraftsHeading" tabindex="-1">下書きの続き</h3><p>作業日を選び、保存済みの明細を開いて続きを入力します。</p></header>
                 <section class="panel-card" id="dailyDraftPanel" aria-labelledby="dailyDraftTitle" hidden>
                     <h3 class="card-title" id="dailyDraftTitle">日別の精算下書き</h3>
                     <p class="section-desc">距離とETCを先に保存し、あとから駐車場代・領収書を追加できます。</p>
@@ -252,9 +258,7 @@
                         <label class="draft-choice" for="dailyDraftMonth">見る月 <input type="month" class="exp-input" id="dailyDraftMonth"></label>
                         <div class="daily-actions">
                             <button type="button" class="btn btn-secondary" id="dailyDraftNew">別の日の入力を始める</button>
-                            <button type="button" class="btn btn-primary" id="dailyDraftPdf">選んだ日を月別PDFにする</button>
                         </div>
-                        <p class="section-desc">「確認済み」のうち、チェックした日だけを出力します。領収書とETCの原本PDFは別です。</p>
                         <p id="dailyListResult" class="daily-feedback" hidden></p>
                         <ul class="daily-items" id="dailyDraftList" aria-label="この端末の日別下書き"></ul>
                         <details class="reset-details" id="dailyTrash"><summary>日別下書きのゴミ箱</summary>
@@ -271,13 +275,13 @@
                             </div>
                             <p id="dailyCorrectionResult" class="daily-feedback" hidden></p>
                         </div>
-                        <h4 class="card-title">スマホ・PCで続きを開く（Drive）</h4>
+                        <details id="dailyDriveControls" class="reset-details"><summary>スマホ・PCで続きを開く（Drive）</summary>
                         <p class="section-desc">同じGoogleアカウントで手動同期。お試し版では架空のデータだけ使ってください。本番・通常の下書きには影響しません。</p>
                         <button type="button" class="btn btn-secondary" id="dailyDraftFind">Driveの日別下書きを探す</button>
                         <p id="dailyDriveResult" class="daily-feedback" hidden></p>
                         <ul class="daily-items" id="dailyDriveList" aria-label="Driveの日別下書き"></ul>
+                        </details>
                     </fieldset>
-                    <p id="dailyDraftStatus" class="daily-feedback sr-only" role="status" aria-live="polite"></p>
                 </section>
                 <section class="panel-card"><h3 class="card-title">保存した下書き</h3>
                     <div id="receiptPhotoSync" hidden>
@@ -287,7 +291,26 @@
                         <p class="section-desc" id="receiptSyncStatus" role="status"></p>
                         <ul id="receiptSyncCandidates"></ul>
                     </div><div id="expDraftList"><p class="empty-msg">下書きはありません</p></div></section>
-            </aside></div>
+            </section>
+            <section id="expensePdfPane" class="expense-mode" aria-labelledby="expensePdfHeading" hidden>
+                <header class="expense-mode-head"><h3 id="expensePdfHeading" tabindex="-1">PDFを作る</h3><p>保存済みの日をまとめるか、今の入力欄の内容を書き出します。</p></header>
+                <section id="dailyPdfSection" class="panel-card" aria-labelledby="dailyPdfHeading" hidden>
+                    <h4 class="card-title" id="dailyPdfHeading">保存済みの日をまとめて出力</h4>
+                    <p class="section-desc">確認済みの日だけが選べます。領収書とETCの原本PDFは含みません。</p>
+                    <label class="draft-choice">出力する月 <input type="month" class="exp-input" id="dailyPdfMonth"></label>
+                    <ul class="daily-items" id="dailyPdfList" aria-label="月別PDFに入れられる日"></ul>
+                    <button type="button" class="btn btn-primary" id="dailyDraftPdf">選んだ日を月別PDFにする</button>
+                    <p id="dailyPdfResult" class="daily-feedback" hidden></p>
+                </section>
+                <section class="panel-card" aria-labelledby="currentPdfHeading">
+                    <h4 class="card-title" id="currentPdfHeading">今の入力内容を出力</h4>
+                    <p class="section-desc">入力画面にある明細を使います。保存済みの日をまとめる操作とは別です。</p>
+                    <div class="exp-total-display"><div class="exp-total-label">今の入力の合計</div><div class="exp-total-amount" id="expPdfTotal">¥0</div><p class="section-desc">保留・対象外の高速代を除いた合計</p></div>
+                    <button type="button" class="btn btn-primary" onclick="ExpensePdf.generate()">精算書をPDFにする</button>
+                    <button type="button" class="btn btn-secondary" onclick="WorkflowUI.showExpense('input')">入力内容を見直す</button>
+                </section>
+            </section>
+            <p id="dailyDraftStatus" class="daily-feedback sr-only" role="status" aria-live="polite"></p>
             </div>
         </div>
         <!-- マップタブ -->
@@ -519,7 +542,7 @@
     <script src="expense/expense-draft-store.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261203-daily-ui-1"></script>
+    <script src="expense/expense-manager.js?v=20261203-expense-views-1"></script>
     <script src="expense/expense-pdf.js?v=20261202-daily-trash-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -600,7 +623,7 @@
     <script src="expense/etc-proof-drive.js?v=20261201-etc-proof-1"></script>
     <script src="expense/etc-proof-sync.js?v=20261201-etc-proof-1"></script>
     <script src="expense/etc-workflow.js?v=20261202-daily-1"></script>
-    <script src="shared/workflow-ui.js?v=20261202-daily-1"></script>
+    <script src="shared/workflow-ui.js?v=20261203-expense-views-1"></script>
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>
     <script src="shared/drive-graph.js?v=20261019-15"></script>
@@ -610,7 +633,7 @@
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
     <script src="expense/daily-draft.js?v=20261202-daily-trash-1"></script>
     <script src="expense/daily-draft-drive.js?v=20261202-daily-trash-1"></script>
-    <script src="expense/daily-draft-ui.js?v=20261203-daily-ui-1"></script>
+    <script src="expense/daily-draft-ui.js?v=20261203-expense-views-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>
