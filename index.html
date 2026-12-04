@@ -25,7 +25,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-    <link rel="stylesheet" href="styles/workflow.css?v=20261203-expense-views-1">
+    <link rel="stylesheet" href="styles/workflow.css?v=20261204-series-1">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
     <link rel="stylesheet" href="styles/settings.css?v=20261019-15">
     <link rel="stylesheet" href="styles/request-import.css">
@@ -39,7 +39,11 @@
     <a class="skip-link" href="#mainContent">作業画面へ移動</a>
     <header class="app-header">
         <div class="brand-mark" aria-hidden="true">C</div>
-        <div><h1 class="app-title">CULOchan<span class="accent">業務</span>Pro</h1><p class="app-tagline">訪問から精算まで、ひとつの流れに。</p></div>
+        <div class="brand-text">
+            <div class="mg-series" aria-label="COCOMI WORKS SERIES">COCOMI WORKS<span class="mg-series-sub">SERIES</span></div>
+            <h1 class="app-title">CULOchan<span class="accent">業務</span>Pro</h1>
+            <p class="app-tagline">訪問から精算まで、ひとつの流れに。</p>
+        </div>
         <button class="settings-btn mailbox-btn" id="mailBoxBtn" type="button" aria-label="メールBOXを開く">📬 <span>メールBOX</span><b class="mailbox-badge" id="mailBoxBadge" hidden></b></button>
         <button class="settings-btn" onclick="AppCore.openSettings()" aria-label="アプリの設定">⚙ <span>設定</span></button>
     </header>
