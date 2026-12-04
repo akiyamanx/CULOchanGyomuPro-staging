@@ -1,6 +1,8 @@
 > **お試し版(staging)です。** 本番は https://akiyamanx.github.io/CULOchanGyomuPro/ 。このリポジトリは本番リポジトリのブランチ gmail-import-step1-20261028 の内容を載せた確認用で、保存データは本番と分離しています(接頭辞 `stg:`)。
 
-# CULOchan業務Pro
+# COCOMI業務Pro
+
+画面上の名前は「COCOMI業務Pro」（ホーム画面の短い名前は「COCOMI業務(お試し)」）。リポジトリ名と保存先の名前は今までどおりです。
 
 交通費精算×レシートスキャナー×メンテナンスマップ統合アプリ(ビルド不要の静的PWA)。
 
