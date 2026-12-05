@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="shared/app-profile.js?v=20261029-1"></script>
     <script src="shared/app-storage.js?v=20261030-4"></script>
+    <link rel="stylesheet" href="opening.css?v=20261205-1">
+    <script src="opening-scene.js?v=20261205-1"></script>
+    <script src="opening-audio.js?v=20261205-1"></script>
+    <script src="opening.js?v=20261205-1"></script>
     <title>COCOMI業務Pro</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#16324a">
@@ -35,6 +39,26 @@
     <link rel="stylesheet" href="styles/etc-workflow.css?v=20261122-draft-etc-guard-1">
 </head>
 <body inert>
+    <script>
+    // 起動のたびに COCOMI CORE オープニング。重ねて表示するだけで、下のアプリ(保存データの確認・Gmail取り込み・連携の初期化)は止めない。
+    // body は起動が終わるまで inert なので、重ねる先は html。タップ/Escでスキップ。音は鳴らさない。未対応・失敗時は何も出さずそのままアプリへ。
+    // 起動エラー(保存データの確認に失敗)の表示は隠さない: 文言が変わったらオープニングを閉じる。
+    (function () {
+        try {
+            if (!(window.CocomiOpening && window.CocomiOpening.isSupported())) return;
+            var ctl = window.CocomiOpening.start({ parent: document.documentElement });
+            if (!ctl) return;
+            document.addEventListener('DOMContentLoaded', function () {
+                var box = document.getElementById('storageStartup');
+                if (!box || !window.MutationObserver) return;
+                var first = box.textContent;
+                new MutationObserver(function () {
+                    if (box.textContent !== first) { try { ctl.skip(); } catch (e) {} }
+                }).observe(box, { childList: true, characterData: true, subtree: true });
+            });
+        } catch (e) { console.warn('[Opening] 開始失敗→そのままアプリへ:', e && e.message); }
+    })();
+    </script>
     <div id="migrationNotice" role="note" hidden style="background:#fff3cd;color:#5d4600;padding:10px 16px;font-size:14px;position:relative;z-index:10000">新しい版になりました。念のため、「設定 → バックアップ・データ管理」で写真入りバックアップを保存しておくと安心です。 <button type="button" id="migrationNoticeClose" style="margin-left:8px;padding:4px 10px;">閉じる</button></div>
     <p id="storageStartup" role="status" class="storage-startup">保存データを確認しています…</p>
     <a class="skip-link" href="#mainContent">作業画面へ移動</a>

@@ -16,6 +16,7 @@ const server=http.createServer((req,res)=>{
  const base='http://127.0.0.1:'+server.address().port;
  for(const viewport of [{width:1280,height:850},{width:390,height:844}]){
   const ctx=await browser.newContext({viewport,serviceWorkers:'block'});
+  await ctx.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{try{window.__cocomiOpening&&window.__cocomiOpening.skip()}catch(e){}})}); // 起動オープニングは読み込み直後に閉じる
   await ctx.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.fulfill({status:200,body:'',contentType:'application/javascript'}));
   const page=await ctx.newPage();const alerts=[];
   page.on('dialog',d=>{if(d.type()==='alert')alerts.push(d.message());return d.accept();});

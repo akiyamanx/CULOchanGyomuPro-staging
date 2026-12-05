@@ -36,5 +36,5 @@ test('シリーズ名の字間は他アプリと同じ（ヘッダー用の色�
 
 test('お試し版のSWキャッシュ名を進め、本番パスの番号は変えていない', () => {
     const sw = read('sw.js');
-    assert.match(sw, /CACHE_PREFIX \+ \(IS_STAGING \? 'v129' : 'v82'\)/);
+    assert.match(sw, /CACHE_PREFIX \+ \(IS_STAGING \? 'v130' : 'v82'\)/);
 });

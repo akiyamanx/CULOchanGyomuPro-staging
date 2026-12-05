@@ -19,6 +19,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  const base='http://127.0.0.1:'+server.address().port;
  async function device(viewport){
     const context=await browser.newContext({viewport,serviceWorkers:'block'});
+    await context.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{try{window.__cocomiOpening&&window.__cocomiOpening.skip()}catch(e){}})}); // 起動オープニングは読み込み直後に閉じる
     await context.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url()), reply=(json)=>route.fulfill({json});
         if(url.origin===base)return route.continue();

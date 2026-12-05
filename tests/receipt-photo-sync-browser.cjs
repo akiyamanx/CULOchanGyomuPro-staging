@@ -19,6 +19,7 @@ async function main() {
  try{
  const start=async(mobile=false,production=false)=>{
   const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1250,height:900},serviceWorkers:'block'});
+  await ctx.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{try{window.__cocomiOpening&&window.__cocomiOpening.skip()}catch(e){}})}); // 起動オープニングは読み込み直後に閉じる
   await ctx.addInitScript(v=>localStorage.setItem('stg:culo_google_calendar_client_id',v),fakeId);
   await ctx.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:'window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:"test-token",expires_in:3600})})}}};'}));
   await ctx.route('https://www.googleapis.com/**',async route=>{
