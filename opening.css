@@ -1,10 +1,37 @@
-/* COCOMI業務Pro - 起動オープニング用スタイル
-   #opening-overlay だけに効く。ホーム画面や橙帯の見た目は変えない。
-   映像は COCOMITalk-staging 8b69fc9 の COCOMI CORE Opening。スキップ案内は常時表示。 */
-#opening-overlay{position:fixed;inset:0;z-index:100000;background:#000;overflow:hidden;opacity:1;transition:opacity .8s ease;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","Segoe UI",Meiryo,sans-serif;-webkit-font-smoothing:antialiased;touch-action:manipulation;cursor:pointer}
+/* COCOMI WORKS 共通 - 起動オープニング用スタイル v1.2（はじめの画面・音・スキップ・せっていの1枚）
+   #opening-overlay と .op-setcard の中だけに効く。アプリの見た目は変えない。映像（canvas）は COCOMITalk-staging 8b69fc9 のまま。 */
+#opening-overlay{position:fixed;inset:0;z-index:100000;background:#000;overflow:hidden;opacity:1;transition:opacity .8s ease;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","Segoe UI",Meiryo,sans-serif;-webkit-font-smoothing:antialiased;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 #opening-overlay canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-#opening-overlay .op-hint{position:absolute;z-index:8;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;font-size:11px;letter-spacing:.18em;color:rgba(255,240,220,.8);background:rgba(0,0,0,.35);border:1px solid rgba(255,230,200,.22);border-radius:999px;pointer-events:none;white-space:nowrap}
+#opening-overlay.op-playing{cursor:pointer}
+/* はじめの画面（画面いっぱいのボタン） */
+#op-start{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%;height:100%;margin:0;padding:24px;border:0;background:radial-gradient(ellipse at 50% 42%,rgba(40,50,110,.55),rgba(0,0,0,.92) 62%),#000;color:#fff4e6;font-family:inherit;cursor:pointer;transition:opacity .6s ease;-webkit-tap-highlight-color:transparent}
+#op-start:focus-visible{outline:2px solid rgba(255,230,200,.8);outline-offset:-8px}
+#op-start .op-mark{width:132px;height:132px;overflow:visible;filter:drop-shadow(0 0 18px rgba(255,190,120,.45));animation:opBreathe 3s ease-in-out infinite}
+#op-start .op-mark line{stroke-linecap:round}
+#op-start .op-mark line.front{stroke:rgba(255,226,186,.95);stroke-width:1.6}
+#op-start .op-mark line.back{stroke:rgba(188,212,255,.35);stroke-width:1}
+#op-start .op-mark .core{fill:rgba(255,236,210,.95);filter:drop-shadow(0 0 8px rgba(255,200,140,.9))}
+#op-start .op-brand{font-size:15px;font-weight:300;letter-spacing:.42em;padding-left:.42em;color:rgba(255,236,214,.85)}
+#op-start .op-lbl{margin-top:18px;display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:14px 28px;border-radius:999px;border:1px solid rgba(255,220,180,.5);background:rgba(255,190,120,.12);box-shadow:0 0 36px rgba(255,180,90,.28),inset 0 0 18px rgba(255,180,90,.14);font-size:21px;font-weight:700;letter-spacing:.06em;color:#fff3e2}
+#op-start .op-sub{font-size:12px;letter-spacing:.08em;color:rgba(255,235,210,.55)}
+@keyframes opBreathe{50%{filter:drop-shadow(0 0 30px rgba(255,190,120,.7));transform:scale(1.03)}}
+/* すみの小さいボタン・スキップ・音 */
+#opening-overlay .op-ui{position:absolute;z-index:8;display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px 16px;font-size:14px;letter-spacing:.04em;color:rgba(255,240,220,.9);background:rgba(0,0,0,.45);border:1px solid rgba(255,230,200,.28);border-radius:999px;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .4s}
+#opening-overlay .op-ui:focus-visible{outline:2px solid rgba(255,230,200,.85);outline-offset:3px}
+#op-alt{right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);font-size:13px}
+#op-skip{top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px)}
+#op-mute{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 12px);opacity:0;pointer-events:none;font-size:13px}
+#opening-overlay.op-playing #op-mute{opacity:1;pointer-events:auto}
+#opening-overlay .op-hint{position:absolute;z-index:8;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;min-height:36px;padding:6px 14px;font-size:11px;letter-spacing:.14em;color:rgba(255,240,220,.75);background:rgba(0,0,0,.35);border:1px solid rgba(255,230,200,.18);border-radius:999px;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .4s}
+#opening-overlay.op-playing .op-hint{opacity:1}
+#opening-overlay .op-hide{opacity:0!important;pointer-events:none!important}
 #opening-overlay.op-out{opacity:0;pointer-events:none}
-@media (prefers-reduced-motion:reduce){#opening-overlay{transition:none}}
+/* せっていの1枚（アプリの配色に合わせて文字色を引き継ぐ） */
+.op-setcard{margin:12px 0;padding:14px;border:1px solid rgba(128,128,128,.35);border-radius:12px;color:inherit;font-family:inherit;text-align:left}
+.op-setcard .op-sethead{margin:0 0 6px;font-size:15px;font-weight:700;color:inherit}
+.op-setcard .op-sethint{margin:6px 0;font-size:12.5px;line-height:1.6;color:inherit;opacity:.78}
+.op-setcard .op-setrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.op-setcard .op-setbtn{min-height:44px;padding:8px 16px;border:1px solid rgba(128,128,128,.55);border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.op-setcard .op-setbtn:focus-visible{outline:2px solid #0a9396;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#opening-overlay,#op-start,#opening-overlay .op-ui,#opening-overlay .op-hint{transition:none}#op-start .op-mark{animation:none}}
 @media print{#opening-overlay{display:none!important}}
-/* 業務Pro: 起動時の保存データ確認の箱(z-index:99999)より前に出す。起動エラーは opening 側で検知してスキップし、隠さない */

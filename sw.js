@@ -2,6 +2,7 @@
 // CULOchan業務Pro — Service Worker v6.0
 // CACHE_NAMEはデプロイごとにインクリメントすること！
 // v4.3〜v5.2 (2026-04) 旧本番の履歴は git log を参照
+// v131 2026-12-07 (お試し版のみ) - 起動オープニングに音(opening*.js/css v1.2)。控えの名前を v131 に進めた。本番 v82 は触らない
 // v6.0 2026-10-28 - お試し版(写真入りバックアップ・Drive共有・ETC・依頼書取込)を本番へ統合
 //   - 認証付きGoogle通信(accounts.google.com / *.googleapis.com など)と非GETは一切キャッシュしない
 //   - キャッシュ対象は自サイトの静的ファイルと、既知のCDN(cdnjs・Googleフォント)のみ
@@ -12,7 +13,7 @@
 // 本番とお試し版(/CULOchanGyomuPro-staging/)は同じオリジンでCache Storageを共有するため、名前で分ける
 const IS_STAGING = /^\/CULOchanGyomuPro-staging\//.test((self.location && self.location.pathname) || '');
 const CACHE_PREFIX = IS_STAGING ? 'gyomupro-stg-' : 'gyomupro-';
-const CACHE_NAME = CACHE_PREFIX + (IS_STAGING ? 'v130' : 'v82');
+const CACHE_NAME = CACHE_PREFIX + (IS_STAGING ? 'v131' : 'v82');
 // 自分(本番/お試し版)のキャッシュだけを古い版の掃除対象にする。相手側のキャッシュは消さない
 function ownCache(name) {
     if (IS_STAGING) return name.startsWith('gyomupro-stg-');

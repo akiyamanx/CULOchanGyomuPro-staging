@@ -34,3 +34,7 @@
     .settings-category-body { padding: 12px; }
     .settings-category > summary { padding: 14px 12px; }
 }
+
+/* v131 起動オープニングの音: 設定の「はじめの音（オープニング）」。見出し・枠は分類の見出しと重なるので外す */
+[data-settings-category="opening"] .op-setcard { margin: 0; padding: 0; border: 0; }
+[data-settings-category="opening"] .op-sethead { display: none; }

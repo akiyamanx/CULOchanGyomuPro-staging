@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="shared/app-profile.js?v=20261029-1"></script>
     <script src="shared/app-storage.js?v=20261030-4"></script>
-    <link rel="stylesheet" href="opening.css?v=20261205-1">
-    <script src="opening-scene.js?v=20261205-1"></script>
-    <script src="opening-audio.js?v=20261205-1"></script>
-    <script src="opening.js?v=20261205-1"></script>
+    <link rel="stylesheet" href="opening.css?v=20261207-1">
+    <script src="opening-scene.js?v=20261207-1"></script>
+    <script src="opening-audio.js?v=20261207-1"></script>
+    <script src="opening.js?v=20261207-1"></script>
     <title>COCOMI業務Pro</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#16324a">
@@ -32,7 +32,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
     <link rel="stylesheet" href="styles/workflow.css?v=20261204-series-1">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
-    <link rel="stylesheet" href="styles/settings.css?v=20261019-15">
+    <link rel="stylesheet" href="styles/settings.css?v=20261207-1">
     <link rel="stylesheet" href="styles/request-import.css">
     <link rel="stylesheet" href="styles/mail-box.css?v=20261117-3">
     <link rel="stylesheet" href="styles/dp400-original.css?v=20261125-2">
@@ -41,12 +41,13 @@
 <body inert>
     <script>
     // 起動のたびに COCOMI CORE オープニング。重ねて表示するだけで、下のアプリ(保存データの確認・Gmail取り込み・連携の初期化)は止めない。
-    // body は起動が終わるまで inert なので、重ねる先は html。タップ/Escでスキップ。音は鳴らさない。未対応・失敗時は何も出さずそのままアプリへ。
+    // body は起動が終わるまで inert なので、重ねる先は html。はじめの画面(タップしてはじめる 🔊 / 音なしではじめる)・スキップ/Esc。音はタップのあとに鳴る(記憶のキーは keyFor('gyomupro'))。
+    // 未対応・失敗時は何も出さずそのままアプリへ。
     // 起動エラー(保存データの確認に失敗)の表示は隠さない: 文言が変わったらオープニングを閉じる。
     (function () {
         try {
             if (!(window.CocomiOpening && window.CocomiOpening.isSupported())) return;
-            var ctl = window.CocomiOpening.start({ parent: document.documentElement });
+            var ctl = window.CocomiOpening.start({ parent: document.documentElement, soundKey: window.CocomiOpening.keyFor('gyomupro') });
             if (!ctl) return;
             document.addEventListener('DOMContentLoaded', function () {
                 var box = document.getElementById('storageStartup');
@@ -510,6 +511,10 @@
                         <div class="setting-group"><label class="setting-label" for="settingGeminiKey">Gemini APIキー</label><p class="setting-hint">レシートのAI読み取りに使用します。</p><input type="password" id="settingGeminiKey" class="setting-input" autocomplete="off" placeholder="AIza..."><p class="setting-hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio でAPIキーを取得 ↗</a></p></div>
                         <button class="btn btn-primary" onclick="AppCore.saveSettings('AI')">AI読取の設定を保存</button><p id="settingsAIStatus" class="setting-hint" role="status"></p>
                     </div>
+                </details>
+                <details class="settings-category" data-settings-category="opening">
+                    <summary>はじめの音（オープニング）<span>音あり／音なしの切替・もう一度見る</span></summary>
+                    <div class="settings-category-body"><div data-opening-settings="gyomupro"></div></div>
                 </details>
                 <details class="settings-category" data-settings-category="data">
                     <summary>バックアップ・データ管理<span>写真入りバックアップ、端末間共有、削除</span></summary>
