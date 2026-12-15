@@ -243,7 +243,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  assert.equal(updated.rows[0].highway,itemized);assert.equal(updated.parkingStatus,'waiting');
  await list(B,corrected).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();
  await status(B,/ゴミ箱の状態を先に/);
- await B.locator('#dailyTrash summary').click();
+ await B.locator('#dailyTrash > summary').click();
  await bin(B,tollDate).getByRole('button',{name:'内容を見る'}).click();
  assert.match(await bin(B,tollDate).locator('.daily-readonly').innerText(),/640円 ＋ 450円 ＋ 640円/);
  assert.match(await bin(B,tollDate).locator('.daily-readonly').innerText(),/閲覧のみ/);
