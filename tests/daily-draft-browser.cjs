@@ -94,7 +94,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  },{date,image});
  await A.locator('#draftReceiptSource').selectOption('none');
  await A.locator('#dailyDraftCreate').click();
- await view(A,'Drafts');await local(A).waitFor();assert.match(await local(A).innerText(),/駐車場待ち[\s\S]*ETC 1件/);
+ await view(A,'Drafts');await local(A).waitFor();assert.match(await local(A).innerText(),/作り途中[\s\S]*駐車場の明細待ち[\s\S]*ETC 1件/);
  assert.equal((await summary(A)).etcEvidence.records.length,1);
  await toDrive(A);await status(A,/同期しました/);assert.equal(originals.length,1);
  await toDrive(A);await status(A,/同期しました/);assert.equal(originals.length,1);
