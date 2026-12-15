@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="styles/common.css">
     <link rel="stylesheet" href="styles/receipt.css?v=20261019-2">
-    <link rel="stylesheet" href="styles/expense.css?v=20261203-expense-views-1">
+    <link rel="stylesheet" href="styles/expense.css?v=20261216-expense-packet-1">
     <!-- v2.0追加 - 駐車場利用明細スタイル -->
     <link rel="stylesheet" href="styles/parking.css">
     <link rel="stylesheet" href="styles/parking-workflow.css?v=20261121-3">
@@ -269,8 +269,9 @@
                         <label class="draft-choice" for="dailyParkingStatus">日別下書きの状態
                             <select id="dailyParkingStatus"><option value="waiting">駐車場待ち・確認途中</option><option value="ready">確認済み（駐車場なしを含む）</option></select>
                         </label>
+                        <label class="draft-choice"><input type="checkbox" id="dailyOvernight"> 同じ泊まり出張をまとめる（2〜3日）</label>
                         <button type="button" class="btn btn-secondary" id="dailyDraftCreate">この作業日を下書きに保存</button>
-                        <p class="section-desc">日付のある明細1行を保存。作業日ごとに1件です。</p>
+                        <p class="section-desc">通常は1日1件。泊まりの同じ出張だけ、3日以内の明細を1件にまとめられます。</p>
                     </div>
                     <p id="dailyDraftSaveResult" class="daily-feedback" role="status" hidden></p>
                     <p class="save-hint" id="expDraftSaveHint" role="status">精算書と選んだ領収書・ETCの確認内容をまとめて保存します。</p>
@@ -290,7 +291,8 @@
                             <button type="button" class="btn btn-secondary" id="dailyDraftNew">別の日の入力を始める</button>
                         </div>
                         <p id="dailyListResult" class="daily-feedback" hidden></p>
-                        <ul class="daily-items" id="dailyDraftList" aria-label="この端末の日別下書き"></ul>
+                        <h4>作り途中</h4><ul class="daily-items" id="dailyDraftList" aria-label="作り途中"></ul>
+                        <h4>完成（提出とは別）</h4><ul class="daily-items" id="dailyCompletedList" aria-label="完成"></ul>
                         <details class="reset-details" id="dailyTrash"><summary>日別下書きのゴミ箱</summary>
                             <p class="section-desc">ゴミ箱に移すと一覧や月別PDFから外れます。「内容を見る」で、元に戻す前に明細を確認できます。</p>
                             <p id="dailyTrashResult" class="daily-feedback" hidden></p>
@@ -316,7 +318,7 @@
                 <section class="panel-card"><h3 class="card-title">保存した下書き</h3>
                     <div id="receiptPhotoSync" hidden>
                         <h4 class="card-title">領収書の写真を別の端末へ（お試し）</h4>
-                        <p class="section-desc">駐車場だけの下書きが対象です。2台で同じGoogleアカウントに接続してください。試用には架空の領収書を使ってください。</p>
+                        <p class="section-desc">ここは旧・駐車場のみの共有欄です。精算書とETCをまとめて送るには上の一覧を使います。2台で同じGoogleアカウントに接続してください。試用には架空の領収書を使ってください。</p>
                         <button type="button" class="btn btn-secondary" id="receiptSyncFind">Driveの下書きを探す</button>
                         <p class="section-desc" id="receiptSyncStatus" role="status"></p>
                         <ul id="receiptSyncCandidates"></ul>
@@ -573,11 +575,11 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/expense-draft-store.js?v=20261216-expense-packet-1"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261203-expense-views-1"></script>
-    <script src="expense/expense-pdf.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/expense-manager.js?v=20261216-expense-packet-1"></script>
+    <script src="expense/expense-pdf.js?v=20261216-expense-packet-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
     <script src="expense/parking-idb.js?v=20261019-15"></script>
@@ -665,9 +667,9 @@
     <script src="expense/receipt-photo-sync.js?v=20261201-highway-hold-1"></script>
     <script src="expense/receipt-photo-drive.js?v=20261201-photo-sync-1"></script>
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
-    <script src="expense/daily-draft.js?v=20261202-daily-trash-1"></script>
+    <script src="expense/daily-draft.js?v=20261216-expense-packet-1"></script>
     <script src="expense/daily-draft-drive.js?v=20261202-daily-trash-1"></script>
-    <script src="expense/daily-draft-ui.js?v=20261203-expense-views-1"></script>
+    <script src="expense/daily-draft-ui.js?v=20261216-expense-packet-1"></script>
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>

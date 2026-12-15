@@ -481,7 +481,7 @@ const ExpenseManager = (() => {
         }
         const byDate = new Map();
         const prior=typeof ExpenseDraftReceipts==='undefined' ? [] : ExpenseDraftReceipts.loadedItems?.() || [];
-        const dailyDate=_activeDraft?.workDate;
+        const dailyDates=new Set(_activeDraft?.workDate?(_activeDraft.rows||[]).map(r=>r.date):[]);
         const seen=new Set();
         let count = 0, invalid = 0, amountTotal = 0;
         for (const item of ParkingManager.getItems()) {
@@ -493,10 +493,10 @@ const ExpenseManager = (() => {
             if (!byDate.has(date)) byDate.set(date, Object.create(null));
             // Reimporting the identical attached photo on another device must
             // not add a second claim under that device's new local receipt ID.
-            const original=date===dailyDate&&item.imageDataUrl&&prior.find(r=>r.date===date&&Number(r.amount)===amount&&r.imageDataUrl===item.imageDataUrl);
+            const original=dailyDates.has(date)&&item.imageDataUrl&&prior.find(r=>r.date===date&&Number(r.amount)===amount&&r.imageDataUrl===item.imageDataUrl);
             const id=original?.id||item.id;
-            if(date===dailyDate&&seen.has(String(id)))continue;
-            if(date===dailyDate)seen.add(String(id));
+            if(dailyDates.has(date)&&seen.has(String(id)))continue;
+            if(dailyDates.has(date))seen.add(String(id));
             byDate.get(date)[id] = amount;
             count++; amountTotal += amount;
         }
@@ -511,8 +511,8 @@ const ExpenseManager = (() => {
         for (const [date, imports] of byDate)
             for (const id of Object.keys(imports)) selectedIds.set(id, date);
 
-        const dailyDate=_activeDraft?.workDate;
-        const localParkingIds=dailyDate ? new Set(ParkingManager.getItems().map(item=>String(item.id))) : null;
+        const dailyDates=new Set(_activeDraft?.workDate?(_activeDraft.rows||[]).map(r=>r.date):[]);
+        const localParkingIds=dailyDates.size ? new Set(ParkingManager.getItems().map(item=>String(item.id))) : null;
         const plans = [], missing = new Set(byDate.keys()), updated = new Set(byDate.keys());
         for (const row of existing) {
             const date = _rowDate(row);
@@ -523,7 +523,7 @@ const ExpenseManager = (() => {
             let next;
             if (date.startsWith(period)) {
                 next = byDate.get(date) || {};
-                if(date===dailyDate) {
+                if(dailyDates.has(date)) {
                     // A receipt imported on the *other* device is not necessarily
                     // in this device's parking library. Keep its prior contribution.
                     const carried=Object.fromEntries(Object.entries(previous).filter(([id])=>!localParkingIds.has(id)));
@@ -719,13 +719,15 @@ const ExpenseManager = (() => {
             };
             if (options.daily || previous?.workDate) {
                 if(typeof DailyDraftUI==='undefined'||!DailyDraftUI.enabled())throw new Error('日別下書きはお試し版で保存してください。');
-                draft=DailyDraft.start(draft,DailyDraftUI.status());
+                draft=DailyDraft.start(draft,DailyDraftUI.status(),DailyDraftUI.overnight());
                 if(previous?.workDate && draft.workDate!==previous.workDate)throw new Error('開いた日別下書きの作業日はここでは変更できません。「日別の精算下書き」一覧の「日付を訂正」を使ってください。');
+                if(previous?.workDate && (!!previous.overnight!==!!draft.overnight || previous.overnight && previous.rows.map(r=>r.date).join()!==draft.rows.map(r=>r.date).join()))throw new Error('保存済みの出張の作業日は変更できません。正しい期間で新しい精算書を作ってください。');
                 if(previous && !previous.workDate)throw new Error('通常の下書きはそのまま残します。変更を保存してから、新しい入力として日別下書きを作ってください。');
                 DailyDraft.compact(draft);
                 if(draft.parkingStatus==='ready') {
-                    const row=HighwayReview.unpack(draft.rows[0]);
-                    if(HighwayReview.status(row.highwayReview)==='hold')throw new Error('高速代が保留中です。駐車場待ち・確認途中で保存してください。');
+                    const unpacked=draft.rows.map(HighwayReview.unpack);
+                    if(unpacked.some(row=>HighwayReview.status(row.highwayReview)==='hold'))throw new Error('高速代が保留中です。駐車場待ち・確認途中で保存してください。');
+                    ExpensePdf.checkedPacketRows(draft);
                     if(!confirm(draft.workDate+' の距離・ETC・駐車場代（駐車なしを含む）を確認済みにして保存しますか？')){DailyDraftUI.reportSave('キャンセルしました。入力はそのままです。');return;}
                 }
                 draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',dailyDirty:true,dailyCorrectedFrom:previous?.dailyCorrectedFrom};

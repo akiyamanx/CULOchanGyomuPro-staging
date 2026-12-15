@@ -14,7 +14,7 @@ const date='2026-03-04', image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA
 let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox']});
  try{
  const base='http://127.0.0.1:'+server.address().port;
  async function device(viewport){
@@ -22,6 +22,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
     await context.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>{try{window.__cocomiOpening&&window.__cocomiOpening.skip()}catch(e){}})}); // 起動オープニングは読み込み直後に閉じる
     await context.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url()), reply=(json)=>route.fulfill({json});
+        if(url.origin===base&&url.pathname.endsWith('/opening.js'))return route.fulfill({body:'',contentType:'application/javascript'});
         if(url.origin===base)return route.continue();
         if(url.hostname==='www.googleapis.com'){
             const owner=req.headers().authorization?.slice(7);
@@ -74,7 +75,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
     await page.evaluate(e=>DriveTransfer.acceptToken({access_token:e,expires_in:3600}),email);
  }
  const desktop=await device({width:1360,height:900}), mobile=await device({width:390,height:844});
- const A=desktop.p,B=mobile.p,row=p=>p.locator('.exp-row').first(), local=p=>p.locator('#dailyDraftList li').filter({hasText:date}), cloud=p=>p.locator('#dailyDriveList li').filter({hasText:date});
+ const A=desktop.p,B=mobile.p,row=p=>p.locator('.exp-row').first(), local=p=>p.locator('#dailyDraftList > li, #dailyCompletedList > li').filter({hasText:date}), cloud=p=>p.locator('#dailyDriveList li').filter({hasText:date});
  const status=async(p,re)=>p.waitForFunction(source=>new RegExp(source).test(document.getElementById('dailyDraftStatus').textContent),re.source);
  const view=(p,name)=>p.locator('#expenseSelect'+name).click();
  const fresh=async p=>{await view(p,'Drafts');await p.locator('#dailyDraftNew').click();};
@@ -125,6 +126,16 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  await B.locator('#expDraftSave').click();
  await view(B,'Pdf');await checkDay(B,date).waitFor();
  assert.equal((await summary(B)).parkingReceipts.items.length,1);
+ await view(B,'Drafts');
+ assert.equal(await B.locator('#dailyDraftList > li').filter({hasText:date}).count(),0);
+ assert.equal(await B.locator('#dailyCompletedList > li').filter({hasText:date}).count(),1);
+ await local(B).getByRole('button',{name:'精算書と添付を見る'}).click();
+ assert.match(await local(B).locator('.daily-packet-detail').innerText(),/駐車場の領収書（1枚）[\s\S]*ETC利用明細（1件）/);
+ await local(B).getByRole('button',{name:'精算書を見る',exact:true}).click();
+ await B.getByRole('dialog',{name:'保存済み精算書のプレビュー'}).waitFor();
+ assert.match(await B.getByRole('dialog',{name:'保存済み精算書のプレビュー'}).innerText(),/未提出/);
+ await B.getByRole('button',{name:'プレビューを閉じる'}).click();
+
  await toDrive(B);await status(B,/同期しました/);assert.equal(originals.length,2);
  // An older device's edited copy may NOT silently replace the cloud revision.
  await view(A,'Input');await row(A).locator('.exp-parking').fill('999');
@@ -147,7 +158,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  await B.reload({waitUntil:'load'});
  await B.locator('[data-tab="expense"]').click();
  await view(B,'Drafts');await B.locator('#dailyDraftMonth').fill('2026-03');
- assert.match(await local(B).innerText(),/確認済み/);
+ assert.match(await local(B).innerText(),/完成/);
  await login(A,actor);await login(B,actor);
  const forkDate='2026-03-06';
  for(const [p,amount] of [[A,'200'],[B,'300']]){
@@ -170,7 +181,7 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  assert.equal(await A.locator('#dailyDriveList li').filter({hasText:forkDate}).getByRole('button').count(),0);
  // Manual toll entry has no ETC source fingerprint to revalidate.
  const tollDate='2026-03-07', itemized='640、 450，640', tollId='daily_'+tollDate;
- const tollLocal=p=>p.locator('#dailyDraftList li').filter({hasText:tollDate});
+ const tollLocal=p=>p.locator('#dailyDraftList > li, #dailyCompletedList > li').filter({hasText:tollDate});
  await fresh(A);
  await row(A).locator('.exp-date').fill(tollDate);
  await row(A).locator('.exp-highway').fill(itemized);
@@ -265,6 +276,28 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  await bin(A,only).getByText('削除オプション').click();
  await bin(A,only).getByRole('button',{name:'完全に削除'}).click();await status(A,/完全に削除しました/);
  assert.equal(await A.evaluate(d=>ExpenseDraftStore.get('daily_'+d),only),undefined);
+
+ // Overnight packet is one card on both devices, with both dates retained.
+ const first='2026-03-24',last='2026-03-26';
+ await fresh(A);
+ await row(A).locator('.exp-date').fill(first);
+ await row(A).locator('.exp-parking').fill('200');
+ await A.getByRole('button',{name:'＋ 別の日の明細を追加',exact:true}).click();
+ await A.locator('.exp-row').last().locator('.exp-date').fill(last);
+ await A.locator('.exp-row').last().locator('.exp-parking').fill('300');
+ await A.locator('#dailyOvernight').check();
+ await A.locator('#draftReceiptSource').selectOption('none');
+ await A.locator('#dailyDraftCreate').click();
+ await view(A,'Drafts');
+ await list(A,first).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();
+ await status(A,/同期しました/);
+ await refresh(B);
+ await online(B,first).getByRole('button',{name:'この日を端末に取り込む'}).click();
+ await status(B,/端末に保存しました/);
+ const packet=await B.evaluate(d=>ExpenseDraftStore.get('daily_'+d),first);
+ assert.equal(packet.overnight,true);
+ assert.deepEqual(packet.rows.map(r=>[r.date,r.parking]),[[first,'200'],[last,'300']]);
+ assert.equal(await list(B,last).count(),1);
  assert.deepEqual([...desktop.errors,...mobile.errors],[]);
  console.log('PASS: two device profiles, date scoping, images and ETC, dedupe, corrupt data, account isolation, stale write, monthly PDF, reload, itemized toll hold and release, date correction, trash, restore, and resumable scoped purge');
  }finally{await browser.close();server.close();}

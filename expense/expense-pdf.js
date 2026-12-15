@@ -36,7 +36,7 @@ const ExpensePdf = (() => {
         const year = dateObj.getFullYear();
         const month = dateObj.getMonth() + 1;
         const day = dateObj.getDate();
-        const dateStr = year + '年　　' + month + '月　　' + day + '日';
+        const dateStr = Number.isNaN(dateObj.valueOf()) ? '未入力' : year + '年　　' + month + '月　　' + day + '日';
 
         const totals = { gas: 0, highway: 0, parking: 0, other: 0, ship: 0, train: 0, air: 0, hotel: 0, all: 0 };
         let dataRowsHtml = '';
@@ -198,6 +198,48 @@ const ExpensePdf = (() => {
         return renderPdf(header,rows,reviewOnly);
     }
 
+    function checkedPacketRows(draft) {
+        const data=DailyDraft.compact(draft), rows=data.rows.map(HighwayReview.unpack);
+        if(EtcWorkflow.checkDraftRows(rows,data.etcEvidence).size)throw new Error('保存した走行距離を確認してください。');
+        for(const row of rows) {
+            const date=row.date, day=data.etcEvidence?.days?.[date], records=(data.etcEvidence?.records||[]).filter(r=>r.date===date);
+            if(HighwayReview.status(row.highwayReview)==='hold'||day?.planChanged||records.some(r=>!EtcJourney.validDecision(r,day))||
+                records.length&&HighwayReview.status(row.highwayReview)==='claim'&&!row.etcPdfFingerprint)
+                throw new Error(date+' のETCを確認して精算書へ反映してください。');
+        }
+        return rows;
+    }
+    function openSavedPacket(draft) {
+        const data=DailyDraft.compact(draft), rows=data.rows.map(HighwayReview.unpack).map(HighwayReview.forClaim);
+        const dialog=document.createElement('dialog');
+        dialog.className='expense-packet-preview';dialog.setAttribute('aria-label','保存済み精算書のプレビュー');
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        const heading=document.createElement('h3'), close=document.createElement('button');
+        heading.textContent='精算書のプレビュー（未提出）';
+        close.type='button';close.className='btn btn-secondary';close.textContent='プレビューを閉じる';close.onclick=()=>dialog.close();
+        const page=_buildPdfDom(data,rows);page.removeAttribute('id');page.style.position='relative';page.style.left='0';
+        dialog.append(heading,close);
+        if(!draft.dailyTrashed&&draft.parkingStatus==='ready'){
+            const controls=document.createElement('div'), label=document.createElement('label');
+            const date=document.createElement('input'), save=document.createElement('button'), feedback=document.createElement('p');
+            date.type='date';date.value=DailyDraft.dateOk(data.submitDate)?data.submitDate:'';
+            label.append('提出日 ',date);
+            save.type='button';save.textContent='この精算書をPDFに保存';save.className='btn btn-primary';
+            feedback.setAttribute('role','status');
+            save.onclick=async()=>{
+                if(!DailyDraft.dateOk(date.value)){feedback.textContent='提出日を入力してください。提出そのものは行われません。';return;}
+                save.disabled=true;
+                try{
+                    checkedPacketRows(draft);
+                    await renderPdf({...data,submitDate:date.value},rows,false,'交通費精算_'+data.workDate+'.pdf');
+                }catch(e){feedback.textContent=e.message;}
+                finally{save.disabled=false;}
+            };
+            controls.className='daily-actions';controls.append(label,save,feedback);dialog.append(controls);
+        }
+        dialog.append(page);document.body.append(dialog);dialog.showModal();
+    }
+
     async function dailyPdf(drafts,month) {
         if (busy) throw new Error('PDFを作成中です。');
         const dates=new Set(), rows=[], labels=new Set(), namePairs=new Set();
@@ -286,7 +328,7 @@ const ExpensePdf = (() => {
         overlay.appendChild(close); overlay.appendChild(dom); document.body.appendChild(overlay);
     }
 
-    return { generate, dailyPdf, preview };
+    return { generate, dailyPdf, preview, checkedPacketRows, openSavedPacket };
 })();
 
 

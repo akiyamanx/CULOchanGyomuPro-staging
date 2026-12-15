@@ -1,0 +1,18 @@
+name: Expense packet pilot
+on:
+  push:
+    branches: [stage-expense-packet-1216]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/*.test.cjs
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - run: node tests/daily-draft-browser.cjs

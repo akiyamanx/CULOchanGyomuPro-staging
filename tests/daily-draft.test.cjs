@@ -82,3 +82,22 @@ test('purge marker has no business payload and only its chain may be truncated',
  a.equal(Daily.groups([next])[0].head,null);
  a.equal(Daily.groups([marker,next,{...root,base:y}])[0].head,null);
 });
+
+test('overnight packet round trips through Drive, scopes originals and keeps each daily amount',async()=>{
+ const d1='2026-03-24',d2='2026-03-26',outside='2026-03-28';
+ const parking={id:'owned-by-source',date:d2,imageDataUrl:'data:image/png;base64,AAAA'};
+ const records=[{id:'r1',date:d1,amount:2290,owner:'hq'},{id:'r2',date:d2,amount:2900,owner:'hq'},{id:'unrelated',date:outside,amount:42,owner:'hq'}];
+ const input={...fixture(),rows:[{date:d2,gasCost:'450'},{date:d1,gasCost:'777'}],parkingReceipts:{items:[parking]},etcEvidence:{records,days:{},selectedDate:d2}};
+ const overnight=Daily.start(input,'ready',true);
+ const packet=await Daily.encode(overnight,'');
+ const result=await Daily.decode(packet.blob,packet);
+ a.deepEqual(result.rows.map(r=>[r.date,r.gasCost]),[[d1,'777'],[d2,'450']]);
+ a.deepEqual(result.etcEvidence.records.map(r=>r.id),['r1','r2']);
+ a.equal(result.parkingReceipts.items[0].id,parking.id);
+ a.equal(result.workDate,d1);a.equal(result.overnight,true);
+ a.equal(input.etcEvidence.records.length,3);
+ a.throws(()=>Daily.correct(overnight,'2026-03-04',20),/泊まり/);
+ a.throws(()=>Daily.start({...input,rows:[{date:d1},{date:outside}]},'waiting',true),/3日/);
+ a.throws(()=>Daily.start({...input,rows:[{date:d1},{date:d1}]},'waiting',true),/3日/);
+ a.throws(()=>Daily.compact({...result,parkingReceipts:{items:[{...parking,date:outside}]}}),/作業日/);
+});
