@@ -9,12 +9,12 @@ permissions:
   contents: read
 jobs:
   synthetic:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - run: node --test tests/*.test.cjs
       - run: |
           npm install --no-save --no-package-lock playwright@1.58.2
-          npx playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
       - run: node tests/daily-draft-browser.cjs
