@@ -7,7 +7,7 @@
 </style>
 <body><main><strong>COCOMI 業務Pro / お試し専用</strong><h1>実測距離を入力する</h1>
 <p class="note">架空データ専用。普段の業務プロの明細・Google連携とはつながっていません。出力したPDFは提出不可です。</p>
-<p>参考距離は97kmです。「実測距離」に101.9を入れて、下書きとPDFに反映されるか確認できます。</p>
+<p>参考距離97kmは変更できません。「実測距離」に101.9を入れて、下書きとPDFに反映されるか確認できます。</p>
 <div hidden><input id="expSubmitDate" type="date" value="2026-12-15"><input id="expSSName" value="試験SS"><input id="expEmployeeName" value="架空の担当者"><input id="expDestCompany"><input id="expDestAddress"></div>
 <div id="expenseRows"></div><div class="buttons">
 <button type="button" id="save">お試し下書きを保存</button><button type="button" id="load">保存した下書きを開く</button><button type="button" id="preview">PDFの見た目を確認</button><button type="button" id="pdfButton">試験用PDFを保存</button>
@@ -103,8 +103,8 @@ const ExpenseManager = (() => {
             + '</div>'
             + '<div class="exp-form-row">'
             + '<div class="exp-fg"><label for="' + row.id + '-route-km">ルート計算・参考距離（km）</label>'
-            + '<input type="number" class="exp-input exp-distance" id="' + row.id + '-route-km" placeholder="186" '
-            + 'onchange="ExpenseManager.onDistanceChange(this)">'
+            + '<input type="number" class="exp-input exp-distance" id="' + row.id + '-route-km" placeholder="未計算" readonly>'
+            + '<p class="section-desc">ルート計算の結果です。変えるときはルートを計算し直してください。</p>'
             + '<div class="exp-hint-green">※1日の距離で自動計算: 100kmまで0円・101〜200kmは1kmごと30円・201km以上は1kmごと38円(1km未満は切り捨て)</div></div>'
             + '<div class="exp-fg"><label for="' + row.id + '-measured-km">実測距離（km・任意）</label>'
             + '<input type="number" min="0" step="any" inputmode="decimal" class="exp-input exp-measured-distance" id="' + row.id + '-measured-km" oninput="ExpenseManager.onDistanceChange(this)" aria-describedby="' + row.id + '-mileage-note">'
