@@ -2,6 +2,7 @@ const DailyDraftUI = (() => {
     const el=id=>document.getElementById(id);
     const enabled=()=>AppProfile.staging&&AppProfile.channel==='gyomupro-staging';
     const status=()=>el('dailyParkingStatus').value;
+    const overnight=()=>!!el('dailyOvernight')?.checked;
     const month=()=>el('dailyDraftMonth').value;
     let local=[], remote=[], remoteScope=null, busy=false, correcting=null;
     const trashSyncLabel='ゴミ箱への移動をDriveに反映';
@@ -62,6 +63,7 @@ const DailyDraftUI = (() => {
         if(!details.hidden){details.hidden=true;button.textContent='内容を見る';button.setAttribute('aria-expanded','false');say('');return;}
         const saved=await current(d);
         if(!saved.dailyTrashed)throw new Error('この下書きはゴミ箱にありません。一覧を開き直してください。');
+        if(saved.overnight){await packetDetail(d,details);button.textContent='内容を閉じる';button.setAttribute('aria-expanded','true');return;}
         const row=HighwayReview.unpack(saved.rows[0]), toll=HighwayReview.status(row.highwayReview);
         const tollNote=toll==='hold'?'（保留・精算には未反映）':toll==='excluded'?'（対象外）':'';
         const list=node('dl','');
@@ -88,6 +90,34 @@ const DailyDraftUI = (() => {
         }
         details.hidden=false;button.textContent='内容を閉じる';button.setAttribute('aria-expanded','true');say('');
     }
+    function label(draft) {
+        const end=draft.through||(draft.overnight&&draft.rows?.at(-1)?.date);
+        return end ? draft.workDate+'〜'+end+'（泊まり）' : draft.workDate;
+    }
+    async function packetDetail(item,host) {
+        if(!host.hidden){host.hidden=true;return;}
+        const saved=await current(item), data=DailyDraft.compact(saved);
+        const heading=node('h5',label(saved)+' の保存内容');
+        const note=node('p',saved.dailyTrashed?'ゴミ箱・閲覧のみ。':'保存済みの控え。提出は行いません。');
+        const actions=node('div','');actions.className='daily-actions';
+        const source=scope('local',item.id,'dailyListResult');
+        actions.append(actionControl('精算書を見る',()=>ExpensePdf.openSavedPacket(saved),source));
+        if(data.parkingReceipts.items.length)actions.append(actionControl('駐車場利用明細を見る',async()=>{await ParkingPdf.generate(data.parkingReceipts,{inline:true});},source));
+        const parking=node('details','');parking.append(node('summary','駐車場の領収書（'+data.parkingReceipts.items.length+'枚）'));
+        const etc=node('details','');etc.append(node('summary','ETC利用明細（'+(data.etcEvidence?.records.length||0)+'件）'));
+        const add=(section,items,summary)=>{
+            if(!items.length){section.append(node('p','未登録（該当なしの場合もあります）'));return;}
+            for(const item of items){
+                const entry=node('details',''),line=node('summary',summary(item));entry.append(line);
+                if(item.imageDataUrl){const img=node('img','');img.src=item.imageDataUrl;img.alt='保存した利用証明書・領収書の控え';img.loading='lazy';img.className='daily-proof-image';entry.append(img);}
+                else entry.append(node('p','証明書画像は未登録です。'));
+                section.append(entry);
+            }
+        };
+        add(parking,data.parkingReceipts.items,r=>r.date+' ｜ '+formatted(r.amount,'円'));
+        add(etc,data.etcEvidence?.records||[],r=>r.date+' '+r.time+' ｜ '+[r.entry,r.exit].filter(Boolean).join(' → ')+' ｜ '+formatted(r.amount,'円')+(!r.confirmed?'（要確認）':r.owner==='other'?'（対象外）':''));
+        host.replaceChildren(heading,note,actions,parking,etc);host.hidden=false;
+    }
     function selected(draft) {
         if(!enabled()||!el('dailyDraftEditor'))return;
         el('dailyDraftSaveResult').hidden=true;
@@ -96,6 +126,7 @@ const DailyDraftUI = (() => {
         el('dailyDraftCreate').hidden=daily;
         el('draftReceiptCombinedOption').hidden=!daily;
         el('draftReceiptCombinedOption').disabled=!daily;
+        el('dailyOvernight').checked=!!draft?.overnight;el('dailyOvernight').disabled=daily;
         el('dailyParkingStatus').value=daily?draft.parkingStatus:'waiting';
         if(daily){
             el('expDraftCopy').hidden=true;el('expDraftSave').textContent='この日別下書きを更新';
@@ -110,7 +141,8 @@ const DailyDraftUI = (() => {
     function render() {
         const host=el('dailyDraftList'), cloud=el('dailyDriveList'), pdfList=el('dailyPdfList'), target=month();
         const checked=new Set([...pdfList.querySelectorAll('input:checked')].map(x=>x.value));
-        host.replaceChildren();cloud.replaceChildren();pdfList.replaceChildren();
+        const completed=el('dailyCompletedList');
+        host.replaceChildren();completed.replaceChildren();cloud.replaceChildren();pdfList.replaceChildren();
         const all=local.filter(d=>d.workDate.startsWith(target+'-'));
         const rows=all.filter(d=>!d.dailyTrashed), trash=el('dailyTrashList');
         trash.replaceChildren();
@@ -122,7 +154,7 @@ const DailyDraftUI = (() => {
             const source=scope('trash',d.id,'dailyTrashResult');
             const details=node('section','');
             details.id='trash-content-'+d.workDate;details.className='daily-readonly';details.hidden=true;
-            box.append(node('strong',d.workDate+' ｜ ゴミ箱'),node('p',(d.destCompany?d.destCompany+' ｜ ':'')+
+            box.append(node('strong',label(d)+' ｜ ゴミ箱'),node('p',(d.destCompany?d.destCompany+' ｜ ':'')+
                 (d.dailyCorrectedTo?'訂正先：'+d.dailyCorrectedTo+' ／ ':'')+
                 (d.dailyDirty?(d.dailyBase?'この端末のゴミ箱・Driveに未反映':'この端末のゴミ箱のみ'):'Driveにも反映済み')));
             const inspect=button('内容を見る',()=>showTrashDetails(d,inspect,details),source);
@@ -140,21 +172,26 @@ const DailyDraftUI = (() => {
             danger.append(node('p','元に戻せません。領収書やETC証明書の原本は削除しません。'),remove);
             box.append(actions,details,danger);addFeedback(box,source.key);trash.append(box);
         }
-        if(!rows.length)host.append(node('p','この月の日別下書きはまだありません。'));
+        if(!rows.some(d=>d.parkingStatus!=='ready'))host.append(node('li','作り途中の精算書はありません。'));
+        if(!rows.some(d=>d.parkingStatus==='ready'))completed.append(node('li','完成した精算書はありません。'));
         for(const d of rows) {
-            const box=node('li',''), title=node('strong',d.workDate+' ｜ '+DailyDraft.statuses[d.parkingStatus]);
+            const box=node('li',''), title=node('strong',label(d)+' ｜ '+(d.parkingStatus==='ready'?'完成':'作り途中'));
             const supporting='領収書 '+d.receiptCount+'枚 ／ ETC '+d.etcCount+'件';
             const dayLabel=d.destCompany?d.destCompany+' ｜ ':'';
-            box.append(title,node('p',dayLabel+supporting+(d.dailyDirty?' ／ 端末に保存・未同期':' ／ Drive同期済み')));
+            const stateHint=d.parkingStatus==='ready'?'':(d.highwayHoldCount||d.pendingEtcCount)?'ETC確認待ち ｜ ':d.receiptCount?'編集・確認待ち ｜ ':'駐車場の明細待ち・確認途中 ｜ ';
+            box.append(title,node('p',dayLabel+stateHint+supporting+(d.dailyDirty?' ／ 端末に保存・未同期':' ／ Drive同期済み')));
             const actions=node('div','');actions.className='daily-actions';
             const source=scope('local',d.id,'dailyListResult');
             actions.append(actionControl('開く・修正',async()=>{const workDate=await ExpenseManager.loadDraft(d.id,{inline:true});if(!workDate)return skip();say(workDate+' の下書きを編集欄に読み込みました。');},source),actionControl('保存済みの内容をDriveへ',()=>send(d),source));
             if(d.receiptCount)actions.append(actionControl('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
-            actions.append(actionControl('日付を訂正',()=>openCorrection(d),source),actionControl('ゴミ箱へ移す',()=>setTrash(d,true),source));
-            box.append(actions);
-            addFeedback(box,source.key);host.append(box);
+            const detail=node('section','');detail.hidden=true;detail.className='daily-packet-detail';
+            actions.append(actionControl('精算書と添付を見る',()=>packetDetail(d,detail),source));
+            if(!d.overnight)actions.append(actionControl('日付を訂正',()=>openCorrection(d),source));
+            actions.append(actionControl('ゴミ箱へ移す',()=>setTrash(d,true),source));
+            box.append(actions,detail);
+            addFeedback(box,source.key);(d.parkingStatus==='ready'?completed:host).append(box);
         }
-        const eligible=rows.filter(d=>d.parkingStatus==='ready'&&!d.highwayHoldCount);
+        const eligible=rows.filter(d=>d.parkingStatus==='ready'&&!d.highwayHoldCount&&!d.overnight);
         if(!eligible.length)pdfList.append(node('li','この月に出力できる確認済みの日はありません。「下書きの続き」から確認してください。'));
         for(const d of eligible){
             const item=node('li',''), label=node('label',''), c=document.createElement('input');
@@ -265,7 +302,8 @@ const DailyDraftUI = (() => {
         if(!draft.dailyTrashed)throw new Error('ゴミ箱にある下書きだけ完全削除できます。');
         const linked=!!draft.dailyBase;
         if(linked&&draft.dailyDirty)throw new Error('この端末での移動がDriveに未反映なので、まだ完全に削除できません。先に「'+trashSyncLabel+'」を押してください。');
-        if(!confirm(draft.workDate+' の下書きと下書きに付けた控えを、'+(linked?'この端末とDriveから':'この端末から')+
+        const copies='領収書 '+(draft.parkingReceipts?.items.length||0)+'枚・ETC '+(draft.etcEvidence?.records.length||0)+'件の控え';
+        if(!confirm(label(draft)+' '+(draft.destCompany||'')+' の精算書と '+copies+' を、'+(linked?'この端末とDriveから':'この端末から')+
             '完全に削除しますか？ 元に戻せません。原本の領収書やETC証明書は削除しません。'))return skip();
         if(linked){
             const state=await connect(), store=DailyDraftDrive.open(state);
@@ -409,5 +447,5 @@ const DailyDraftUI = (() => {
         if(month()===date.slice(0,7))return;
         el('dailyDraftMonth').value=date.slice(0,7);el('dailyPdfMonth').value=month();remote=[];remoteScope=null;say('');
     }
-    return {enabled,status,selected,renderLocal,showMonth,reportSave};
+    return {enabled,status,overnight,selected,renderLocal,showMonth,reportSave};
 })();

@@ -23,10 +23,11 @@ const ExpenseDraftStore = (() => {
     }
     function summary(draft) {
         return {id:draft.id,date:draft.date,createdAt:draft.createdAt || Number(draft.id) || 0,
-            updatedAt:draft.updatedAt || 0, workDate:draft.workDate, parkingStatus:draft.parkingStatus, dailyBase:draft.dailyBase || '', dailyDirty:!!draft.dailyDirty,
+            updatedAt:draft.updatedAt || 0, workDate:draft.workDate, overnight:!!draft.overnight, through:draft.overnight?draft.rows?.at(-1)?.date:undefined, parkingStatus:draft.parkingStatus, dailyBase:draft.dailyBase || '', dailyDirty:!!draft.dailyDirty,
             dailyTrashed:!!draft.dailyTrashed, dailyCorrectedTo:draft.dailyCorrectedTo,
             destCompany:draft.destCompany || draft.destination || '',
             highwayHoldCount:(Array.isArray(draft.rows) ? draft.rows : []).filter(r=>r.highwayReview?.status==='hold').length,
+            pendingEtcCount:(draft.etcEvidence?.records||[]).filter(r=>!r.confirmed).length,
             receiptCount:draft.parkingReceipts?.items?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
     }
     async function read(store,id) {

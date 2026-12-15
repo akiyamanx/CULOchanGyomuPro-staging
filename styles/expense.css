@@ -439,3 +439,11 @@
     #expenseDraftsPane .daily-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
     #expenseDraftsPane .daily-action-control .btn { width: 100%; }
 }
+
+/* Saved expense packet preview, with no editor or submit action. */
+.daily-packet-detail {margin-top:.75rem; padding:.75rem; border:1px solid #c7d5dc; border-radius:10px;}
+.daily-packet-detail details {margin-block:.6rem; padding:.4rem; border-left:2px solid #becfd8;}
+.daily-packet-detail summary {cursor:pointer;min-height:32px;}
+.daily-proof-image {display:block; max-width:100%; max-height:520px; object-fit:contain; margin:auto;}
+.expense-packet-preview {box-sizing:border-box; max-width:96vw; max-height:90vh; padding:16px; overflow:auto; border:0; border-radius:12px;}
+.expense-packet-preview::backdrop {background:#203343a8;}

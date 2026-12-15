@@ -1,0 +1,23 @@
+name: Expense packet pilot
+on:
+  push:
+    branches: [stage-expense-packet-1216]
+  pull_request:
+    paths: ['expense/daily-draft.js', 'expense/daily-draft-ui.js', '.github/workflows/expense-packet-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.cjs
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
+      - run: node tests/daily-draft-browser.cjs
