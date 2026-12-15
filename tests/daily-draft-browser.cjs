@@ -130,7 +130,18 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  assert.equal(await B.locator('#dailyDraftList > li').filter({hasText:date}).count(),0);
  assert.equal(await B.locator('#dailyCompletedList > li').filter({hasText:date}).count(),1);
  await local(B).getByRole('button',{name:'精算書と添付を見る'}).click();
+ await local(B).locator('.daily-packet-detail').waitFor({state:'visible',timeout:10000}).catch(async e=>{throw new Error(e.message+'; card feedback: '+await local(B).innerText());});
  assert.match(await local(B).locator('.daily-packet-detail').innerText(),/駐車場の領収書（1枚）[\s\S]*ETC利用明細（1件）/);
+ const docDetails=local(B).locator('.daily-packet-detail');
+ for(const buttonName of ['駐車場の領収書（1枚）','ETC利用明細（1件）']){
+    const group=docDetails.locator(':scope > details').filter({hasText:buttonName});
+    await group.locator(':scope > summary').click();
+    const source=group.locator('details > summary').first();
+    await source.click();
+    const visibleImage=group.locator('img').first();
+    await visibleImage.waitFor({state:'visible'});
+    await visibleImage.evaluate(img=>img.decode());
+ }
  await local(B).getByRole('button',{name:'精算書を見る',exact:true}).click();
  await B.getByRole('dialog',{name:'保存済み精算書のプレビュー'}).waitFor();
  assert.match(await B.getByRole('dialog',{name:'保存済み精算書のプレビュー'}).innerText(),/未提出/);
@@ -298,6 +309,26 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  assert.equal(packet.overnight,true);
  assert.deepEqual(packet.rows.map(r=>[r.date,r.parking]),[[first,'200'],[last,'300']]);
  assert.equal(await list(B,last).count(),1);
+ // Purge an actual synced copy with both kinds of evidence; leave the sources in their separate stores.
+ const sourceBefore=await B.evaluate(async date=>{
+    const draft=await ExpenseDraftStore.get('daily_'+date);
+    await EtcStore.save(draft.etcEvidence);
+    return {parking:ParkingManager.getItems().map(x=>x.id),etc:(await EtcStore.read()).records.map(x=>x.id)};
+ },date);
+ assert.equal(sourceBefore.parking.length,1);assert.equal(sourceBefore.etc.length,1);
+ await view(B,'Drafts');await local(B).getByRole('button',{name:'ゴミ箱へ移す'}).click();
+ await status(B,/ゴミ箱に移しました/);
+ if(!await B.locator('#dailyTrash').evaluate(x=>x.open))await B.locator('#dailyTrash > summary').click();
+ await bin(B,date).getByRole('button',{name:'内容を見る'}).click();
+ await bin(B,date).locator('.daily-readonly').getByText(/添付：領収書 1枚 ／ ETC 1件/).waitFor();
+ await bin(B,date).getByRole('button',{name:'ゴミ箱への移動をDriveに反映'}).click();await status(B,/同期しました/);
+ await bin(B,date).getByText('削除オプション').click();
+ await bin(B,date).getByRole('button',{name:'完全に削除'}).click();await status(B,/完全に削除しました/);
+ assert.equal(await summary(B),undefined);
+ assert.deepEqual(await B.evaluate(async()=>({parking:ParkingManager.getItems().map(x=>x.id),etc:(await EtcStore.read()).records.map(x=>x.id)})),sourceBefore);
+ assert.ok(await B.evaluate(d=>ExpenseDraftStore.get('daily_'+d),first));
+ const remaining=originals.filter(x=>x.f.name.startsWith('day-'+date+'-'));
+ assert.equal(remaining.length,1);assert.equal(JSON.parse(remaining[0].body).draft.dailyPurged,true);
  assert.deepEqual([...desktop.errors,...mobile.errors],[]);
  console.log('PASS: two device profiles, date scoping, images and ETC, dedupe, corrupt data, account isolation, stale write, monthly PDF, reload, itemized toll hold and release, date correction, trash, restore, and resumable scoped purge');
  }finally{await browser.close();server.close();}
