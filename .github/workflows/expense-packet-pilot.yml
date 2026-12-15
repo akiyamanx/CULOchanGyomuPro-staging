@@ -2,6 +2,8 @@ name: Expense packet pilot
 on:
   push:
     branches: [stage-expense-packet-1216]
+  pull_request:
+    paths: ['expense/daily-draft.js', 'expense/daily-draft-ui.js', '.github/workflows/expense-packet-pilot.yml']
   workflow_dispatch:
 permissions:
   contents: read
