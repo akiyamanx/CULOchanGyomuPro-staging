@@ -101,3 +101,12 @@ test('overnight packet round trips through Drive, scopes originals and keeps eac
  a.throws(()=>Daily.start({...input,rows:[{date:d1},{date:d1}]},'waiting',true),/3日/);
  a.throws(()=>Daily.compact({...result,parkingReceipts:{items:[{...parking,date:outside}]}}),/作業日/);
 });
+
+test('Drive round trip preserves route estimate, measured mileage, rule and stored gas cost', async()=>{
+ for(const rule of ['fractional-v104','legacy-v103']) {
+  const row={date:workDate,distance:'100.6',measuredDistance:'101.234',mileageRule:rule,gasCost:rule==='fractional-v104'?'37':'30'};
+  const draft=Daily.start({...fixture(),rows:[row]},'waiting');
+  const packet=await Daily.encode(draft,'');
+  a.deepEqual((await Daily.decode(packet.blob,packet)).rows,[row]);
+ }
+});

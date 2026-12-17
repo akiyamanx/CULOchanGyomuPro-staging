@@ -90,12 +90,12 @@ function loadCalc(meterFor, choices) {
     return { calc: ctx.module.exports, calls };
 }
 
-test('距離計算：古い保存値は従来と同じ・途中から高速は合計', async () => {
+test('距離計算：従来の道路指定を維持し、途中から高速はメートルで合計', async () => {
     const meter = req => (req.avoidHighways ? 12340 : 45620);
     const old = loadCalc(meter);
     const r0 = await old.calc.calcRouteDistance('r1', { home_start_c1: 'highway' }, '2026-11-04');
     assert.equal(old.calls.length, 2);
-    assert.deepEqual([r0.totalKm, r0.highwayKm, r0.generalKm], [46 + 12, 46, 12]);
+    assert.deepEqual([r0.totalKm, r0.highwayKm, r0.generalKm], [58, 45.6, 12.3]);
 
     const nw = loadCalc(meter);
     const r1 = await nw.calc.calcRouteDistance('r1', { home_start_c1: { type: 'hwFrom', ic: ukishima }, c1_home_end: 'general' }, '2026-11-04');
@@ -103,6 +103,6 @@ test('距離計算：古い保存値は従来と同じ・途中から高速は�
     assert.equal(r1.segments[0].km, 58);
     assert.equal(r1.segments[0].ic, '浮島IC');
     assert.match(r1.segments[0].breakdown, /浮島ICから乗車/);
-    assert.equal(r1.totalKm, 58 + 12);
-    assert.equal(r1.generalKm + r1.highwayKm, r1.totalKm);
+    assert.equal(r1.totalKm, 70.3);
+    assert.equal(r1.generalM + r1.highwayM, r1.totalM);
 });

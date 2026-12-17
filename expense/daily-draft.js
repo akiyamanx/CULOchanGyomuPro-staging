@@ -10,6 +10,7 @@ const DailyDraft = (() => {
     const short=x=>x==null||(typeof x==='string'&&x.length<=64000);
     const fields=(x,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(x,k)).map(k=>[k,x[k]]));
     const scalarAmount=/^\d{1,9}(?:\.\d{1,2})?$/;
+    const distanceAmount=/^\d{1,9}(?:\.\d{1,9})?$/;
     // Match the expense form's three item separators without changing the stored value.
     function itemizedHighway(value) {
         if(typeof value!=='string'||value.length>64000||!/[,、，]/.test(value))return false;
@@ -48,13 +49,14 @@ const DailyDraft = (() => {
         if(d.overnight===true)data.overnight=true;
         if(d.dailyTrashed){data.dailyTrashed=true;if(d.dailyCorrectedTo){need(dateOk(d.dailyCorrectedTo)&&d.dailyCorrectedTo!==date,'訂正先を確認してください。');data.dailyCorrectedTo=d.dailyCorrectedTo;}}
         need(['submitDate','ssName','employeeName','destCompany','destAddress','destination'].every(k=>short(data[k])), '精算書の基本情報が正しくありません。');
-        const rowKeys='date month day destCompany destAddress distance gasCost highway highwayCount parking transport other ship train air hotel hotelName etcKeys etcEntries etcPdfFingerprint parkingImports highwayReview'.split(' ');
+        const rowKeys='date month day destCompany destAddress distance measuredDistance mileageRule gasCost highway highwayCount parking transport other ship train air hotel hotelName etcKeys etcEntries etcPdfFingerprint parkingImports highwayReview'.split(' ');
         data.rows=d.rows.map(row=>fields(row,rowKeys));
         for(const row of data.rows){
         need(['month','day','destCompany','destAddress','transport','hotelName','etcPdfFingerprint'].every(k=>short(row[k])), '精算書の明細を確認してください。');
-        for(const k of 'distance gasCost highway highwayCount parking other ship train air hotel'.split(' ')) {
+        need(row.mileageRule==null||['legacy-v103','fractional-v104'].includes(row.mileageRule),'走行距離の計算方式が正しくありません。');
+        for(const k of 'distance measuredDistance gasCost highway highwayCount parking other ship train air hotel'.split(' ')) {
             const v=row[k];
-            need(v==null||v===''||(['string','number'].includes(typeof v)&&scalarAmount.test(String(v)))||(k==='highway'&&itemizedHighway(v)), '距離・料金の形式が正しくありません。');
+            need(v==null||v===''||(['string','number'].includes(typeof v)&&(['distance','measuredDistance'].includes(k)?distanceAmount:scalarAmount).test(String(v)))||(k==='highway'&&itemizedHighway(v)), '距離・料金の形式が正しくありません。');
         }
         }
         data.parkingReceipts={pageSize:p.pageSize===4?4:6,items:p.items.map(item=>{
@@ -64,7 +66,7 @@ const DailyDraft = (() => {
             return photo;
         })};
         if(e) {
-            const recordKeys='id date time amount owner legId claimAmount visitCompany machineName purpose note confirmed routeSignature entry exit entryDate entryTime exitDate exitTime carClass vehicleClass vehicleNumber cardNumber number source sourceName sourcePage legSuggested valid rect sourceType proofId proofNumber pdfFingerprint documentId revisionRoot supersedes replacedBy settlement lane printSize crop imageDataUrl'.split(' ');
+            const recordKeys='id date time amount owner legId claimAmount visitCompany machineName purpose note confirmed routeSignature entry exit entryDate entryTime exitDate exitTime carClass vehicleClass vehicleNumber cardNumber number source sourceName sourcePage legSuggested valid rect sourceType proofId proofNumber pdfFingerprint documentId revisionRoot supersedes replacedBy distinctTripKey settlement lane printSize crop imageDataUrl'.split(' ');
             // Preserve fields produced by the ETC importer, validated below.
             for(const [dayDate,day] of Object.entries(e.days)){
             need(!day || (day.date===dayDate&&Array.isArray(day.stops)&&day.stops.length<=100&&Array.isArray(day.legs)&&day.legs.length<=100),'ETCの訪問順が正しくありません。');

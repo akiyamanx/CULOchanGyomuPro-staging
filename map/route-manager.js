@@ -348,11 +348,14 @@ const RouteManager = (() => {
     // 距離計算の結果（ブラウザの確認ダイアログは長い文で表示が崩れることがあるので、アプリ内で出す）
     function distanceResultHtml(name, result) {
         const HS = window.HighwaySegments;
+        const km = value => esc(Number.isFinite(result.totalM) && Number.isFinite(value) ? value.toFixed(1) : String(value));
         let html = `<div class="seg-title">📏 ${esc(name)} の走行距離</div><div class="dist-result">`;
-        html += `<div><b>総距離: ${esc(String(result.totalKm))}km</b><br>🚗 下道: ${esc(String(result.generalKm))}km ／ 🛣️ 高速: ${esc(String(result.highwayKm))}km</div><ol>`;
+        html += `<div><b>総距離: ${km(result.totalKm)}km</b><br>🚗 下道: ${km(result.generalKm)}km ／ 🛣️ 高速: ${km(result.highwayKm)}km</div>`;
+        if (Number.isFinite(result.totalM)) html += '<p class="section-desc">地図の推定距離です。区間や道路別の表示を足すと、丸めにより合計とずれる場合があります。</p>';
+        html += '<ol>';
         result.segments.forEach((s, i) => {
             const icon = s.sameAddress ? '📍' : (HS && HS.ICONS[s.type]) || (s.type === 'highway' ? '🛣️' : '🚗');
-            html += `<li data-seg="${i + 1}"><b>${i + 1}. ${icon} ${esc(String(s.km))}km（${esc(String(s.duration))}）</b><span class="dr-addr">${esc(s.from)} → ${esc(s.to)}</span>`;
+            html += `<li data-seg="${i + 1}"><b>${i + 1}. ${icon} ${s.sameAddress ? "0" : km(s.km)}km（${esc(String(s.duration))}）</b><span class="dr-addr">${esc(s.from)} → ${esc(s.to)}</span>`;
             if (s.sameAddress) html += `<span class="dr-sub">同じ場所なので0km${s.ignoredChoice ? '（この区間の道路の選択は使っていません）' : ''}</span>`;
             if (s.breakdown) html += `<span class="dr-sub">${esc(s.breakdown)}</span>`;
             if (s.detourWarn) html += `<span class="dr-warn">${esc(s.detourWarn)}</span>`;

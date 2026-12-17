@@ -185,7 +185,9 @@ const ExpensePdf = (() => {
         try { if (typeof EtcWorkflow !== 'undefined') staleMileageRows = EtcWorkflow.assertSynced(); }
         catch(error) { alert(error.message); return; }
         const header = ExpenseManager.getHeaderData();
-        const claimRows = ExpenseManager.getClaimRows();
+        let claimRows;
+        try { claimRows = ExpenseManager.getClaimRows(); }
+        catch (error) { alert(error.message); return; }
         if (!header.submitDate) { alert('提出日を入力してください'); return; }
         if (claimRows.some(row => (row.distance || row.highway || row.parking || row.other || row.ship || row.train || row.air || row.hotel) && !row.date)) {
             alert('金額・距離がある明細には利用日を入力してください'); return;
@@ -209,8 +211,12 @@ const ExpensePdf = (() => {
         }
         return rows;
     }
+    // Keep the evidence check on the original calculated distance; render the chosen distance.
+    function savedClaimRow(row) {
+        return {...HighwayReview.forClaim(row),distance:row.measuredDistance || row.distance};
+    }
     function openSavedPacket(draft) {
-        const data=DailyDraft.compact(draft), rows=data.rows.map(HighwayReview.unpack).map(HighwayReview.forClaim);
+        const data=DailyDraft.compact(draft), rows=data.rows.map(HighwayReview.unpack).map(savedClaimRow);
         const dialog=document.createElement('dialog');
         dialog.className='expense-packet-preview';dialog.setAttribute('aria-label','保存済み精算書のプレビュー');
         dialog.addEventListener('close',()=>dialog.remove(),{once:true});
@@ -255,7 +261,7 @@ const ExpensePdf = (() => {
                 throw new Error(date+' のETCと精算書への反映を確認してください。');
             dates.add(date);namePairs.add(JSON.stringify([data.ssName,data.employeeName]));
             if(data.ssName&&data.employeeName)labels.add(data.ssName+'・'+data.employeeName);
-            rows.push({...HighwayReview.forClaim(row),date,destCompany:row.destCompany||data.destCompany||'',destAddress:row.destAddress||data.destAddress||''});
+            rows.push({...savedClaimRow(row),date,destCompany:row.destCompany||data.destCompany||'',destAddress:row.destAddress||data.destAddress||''});
         }
         if(!rows.length||namePairs.size!==1||labels.size!==1)throw new Error('同じSS・氏名の確認済み下書きを選んでください。');
         const submitDate=ExpenseManager.getHeaderData().submitDate;

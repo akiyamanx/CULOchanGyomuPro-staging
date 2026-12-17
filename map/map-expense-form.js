@@ -47,7 +47,7 @@ const MapExpenseForm = (() => {
         const result = RouteManager.getDistance(selected.routeId, selected.date);
         summary.innerHTML = '<p>訪問先: ' + selected.members.length + '件<br>'
             + selected.members.map(item => esc(item.company)).join(' → ') + '</p>'
-            + '<p>走行距離: ' + (result ? result.totalKm + ' km' : '未計算（計算後に反映できます）') + '</p>'
+            + '<p>走行距離: ' + (result ? (Number.isFinite(result.totalM) ? result.totalKm.toFixed(1) : result.totalKm) + ' km' : '未計算（計算後に反映できます）') + '</p>'
             + '<p>反映すると、この日の行先・距離を選択中のルートで更新します。</p>';
     }
 
