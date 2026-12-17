@@ -46,7 +46,7 @@ test('trash opens read-only details, including held tolls, without restoring or 
     assert.ok(view);
     await view.onclick();
     const text=f.el('dailyTrashList').textContent;
-    assert.match(text,/走行距離127 km/);
+    assert.match(text,/走行距離・地図の参考値127 km走行距離・実測未入力/);
     assert.match(text,/ETC・高速代640円 ＋ 450円（保留・精算には未反映）/);
     assert.match(text,/駐車場代500円/);
     assert.match(text,/架空駐車場/);

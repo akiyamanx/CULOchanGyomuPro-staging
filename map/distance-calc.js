@@ -7,6 +7,9 @@
 // ============================================
 
 const DistanceCalc = (() => {
+    // APIが返すメートルで合算し、表示・反映用に100m単位へ丸める。
+    const kmAtOneDecimal = meters => Math.round(meters / 100) / 10;
+
     // v2.2 - Directions APIで2点間の距離を取得する
     function getDistance(origin, destination, avoidHighways) {
         return new Promise((resolve, reject) => {
@@ -21,7 +24,7 @@ const DistanceCalc = (() => {
                     const leg = result.routes[0].legs[0];
                     resolve({
                         distanceM: leg.distance.value,
-                        distanceKm: Math.round(leg.distance.value / 1000),
+                        distanceKm: kmAtOneDecimal(leg.distance.value),
                         distanceText: leg.distance.text,
                         durationSec: leg.duration.value,
                         durationText: leg.duration.text,
@@ -79,9 +82,8 @@ const DistanceCalc = (() => {
 
         // 区間ごとに距離計算（途中から／途中まで高速はICで2つに分けて合計する）
         const HS = (typeof HighwaySegments !== 'undefined') ? HighwaySegments : null;
-        let totalKm = 0;
-        let highwayKm = 0;
-        let generalKm = 0;
+        let highwayM = 0;
+        let generalM = 0;
         const segments = [];
         let calls = 0;
         const mapData = [];
@@ -109,13 +111,16 @@ const DistanceCalc = (() => {
                     // Directions API呼び出し（レート制限対策で500ms間隔）
                     if (calls++ > 0) await sleep(500);
                     const r = await getDistance(leg.origin, leg.destination, leg.avoidHighways);
+                    if (!Number.isFinite(r.distanceM) || r.distanceM < 0) throw new Error('無効な区間距離です');
                     results.push({ part: leg.part, meters: r.distanceM, r });
                 }
                 const c = HS ? HS.compose(results)
-                    : { km: results[0].r.distanceKm, generalKm: segType === 'general' ? results[0].r.distanceKm : 0, highwayKm: segType === 'general' ? 0 : results[0].r.distanceKm };
+                    : { generalM: segType === 'general' ? results[0].meters : 0, highwayM: segType === 'general' ? 0 : results[0].meters };
                 const durSec = results.reduce((t, x) => t + (x.r.durationSec || 0), 0);
                 const seg = Object.assign(base, {
-                    km: c.km, generalKm: c.generalKm, highwayKm: c.highwayKm, generalM: c.generalM, highwayM: c.highwayM,
+                    km: kmAtOneDecimal(c.generalM + c.highwayM),
+                    generalKm: kmAtOneDecimal(c.generalM), highwayKm: kmAtOneDecimal(c.highwayM),
+                    generalM: c.generalM, highwayM: c.highwayM,
                     duration: results.length > 1 ? Math.round(durSec / 60) + '分' : results[0].r.durationText,
                     roadText: results.map(x => x.r.roadText).join(' '),
                     ic: choice.ic ? choice.ic.name : undefined
@@ -126,9 +131,8 @@ const DistanceCalc = (() => {
                 const gd = HS && HS.generalDetour ? HS.generalDetour(from, to, choice, c.generalM) : null;
                 if (gd && gd.warn && !seg.detourWarn) seg.detourWarn = `⚠️ 下道部分が長すぎます（${choice.ic.name}まで直線で約${Math.round(gd.straightKm)}kmなのに下道${Math.round(gd.generalKm)}km）。ICの入口の位置がずれている可能性があります`;
                 segments.push(seg);
-                totalKm += c.km;
-                highwayKm += c.highwayKm;
-                generalKm += c.generalKm;
+                highwayM += c.highwayM;
+                generalM += c.generalM;
             } catch (err) {
                 console.warn(`区間距離計算失敗: ${from.address} → ${to.address}`, err);
                 segments.push(Object.assign(base, { km: 0, duration: '計算失敗', error: true }));
@@ -139,7 +143,9 @@ const DistanceCalc = (() => {
             throw new Error('距離を計算できない区間があります。住所と道路設定を確認してください（精算書には反映していません）');
         }
         segments.forEach((sg, i) => { const m = mapData.find(x => x.seg === i); if (m) m.warn = !!sg.detourWarn; });
-        return { totalKm, highwayKm, generalKm, segments, mapData };
+        const totalM = generalM + highwayM;
+        return { totalM, generalM, highwayM, totalKm: kmAtOneDecimal(totalM),
+            highwayKm: kmAtOneDecimal(highwayM), generalKm: kmAtOneDecimal(generalM), segments, mapData };
     }
 
     // v2.2 - 待機関数

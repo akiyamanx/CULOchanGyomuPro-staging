@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// COCOMI業務Pro（お試し版 v132） の起動オープニング（音あり）の確認。Chrome で動かす（puppeteer-core。NODE_PATH と CHROME を指定）。
+// COCOMI業務Pro（お試し版 v133） の起動オープニング（音あり）の確認。Chrome で動かす（puppeteer-core。NODE_PATH と CHROME を指定）。
 // はじめの画面 → タップで AudioContext が running → アプリに着く／音なし／スキップ／せっていの切替・もう一度見る／動きを減らす／コンソールエラーなし。
 // 使うデータはすべて架空・新しいブラウザの中だけ。お試し版のパスで動かすので、保存の名前は本番と混ざらない。
 "use strict";
@@ -8,7 +8,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const CFG = {
-  port: 8792, prefix: "/CULOchanGyomuPro-staging", index: "index.html", swName: "'v132'", soundKey: "gyomupro.opening.sound_stg",
+  port: 8792, prefix: "/CULOchanGyomuPro-staging", index: "index.html", swName: "'v133'", soundKey: "gyomupro.opening.sound_stg",
   reached: () => !document.getElementById("opening-overlay") && document.body.inert === false && !!document.querySelector(".app-header"),
   openSettings: async (page) => { /* 設定（⚙）の「はじめの音（オープニング）」を開く。保存データ・Gmail には触らない */ await page.evaluate(() => AppCore.openSettings("opening")); await page.waitForSelector("#settingsModal [data-settings-category=opening][open]", { timeout: 8000 }); await new Promise((r) => setTimeout(r, 300)); }
 };

@@ -85,10 +85,38 @@ const EtcJourney = (() => {
         if(!validDecision(candidate,day))throw new Error('移動区間・提出額（元の金額以下）・訪問先・機種・目的を確認してください。共通区間はメモも必要です。');
         Object.assign(record,candidate);
     }
+    // Discounts can reissue a certificate with a different handling number.
+    // This is a review hint, not an identity rule: retain every original.
+    function revisionGroups(records,date) {
+        const grouped=new Map(), byId=new Map(), norm=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'');
+        if(!date)return byId;
+        for(const r of records) {
+            if(r.date!==date || !r.id || !r.issuer || !/^\d{2}:\d{2}$/.test(r.time) || !norm(r.exit))continue;
+            const key=JSON.stringify([r.issuer,r.time,norm(r.entry),norm(r.exit)]);
+            if(!grouped.has(key))grouped.set(key,new Map());
+            grouped.get(key).set(r.id,r);
+        }
+        for(const matches of grouped.values()) {
+            if(matches.size<2)continue;
+            const key=JSON.stringify([...matches.keys()].sort()), records=[...matches.values()];
+            const group={key,records,distinct:records.every(r=>r.distinctTripKey===key)};
+            records.forEach(r=>byId.set(r.id,group));
+        }
+        return byId;
+    }
     function totals(records,day) {
         const selected=records.filter(r=>r.date===day?.date);
-        const accepted=selected.filter(r=>validDecision(r,day)&&r.owner==='hq');
-        return {accepted,amount:accepted.reduce((s,r)=>s+r.claimAmount,0),pending:selected.filter(r=>!validDecision(r,day)).length,
+        const groups=revisionGroups(selected,day?.date);
+        const isExcluded=r=>validDecision(r,day)&&r.owner==='other';
+        const isClaim=r=>validDecision(r,day)&&r.owner==='hq';
+        const blocked=new Set();
+        for(const group of new Set(groups.values())) {
+            const remaining=group.records.filter(r=>!isExcluded(r));
+            if(!group.distinct && remaining.length>1 && remaining.some(isClaim))
+                remaining.forEach(r=>blocked.add(r.id));
+        }
+        const accepted=selected.filter(r=>isClaim(r)&&!blocked.has(r.id));
+        return {accepted,amount:accepted.reduce((s,r)=>s+r.claimAmount,0),pending:selected.filter(r=>!validDecision(r,day)||blocked.has(r.id)).length,revisionConflict:blocked.size>0,
             other:selected.filter(r=>validDecision(r,day)&&r.owner==='other').length};
     }
     function distance(day) {
@@ -98,8 +126,8 @@ const EtcJourney = (() => {
         return Math.round(legs.reduce((s,l)=>s+Number(l.km),0)*10)/10;
     }
     function fingerprint(records,day) {
-        return JSON.stringify([signature(day),records.filter(r=>r.date===day.date).map(({id,owner,confirmed,routeSignature,legId,claimAmount,visitCompany,machineName,purpose,note})=>({id,owner,confirmed,routeSignature,legId,claimAmount,visitCompany,machineName,purpose,note}))]);
+        return JSON.stringify([signature(day),records.filter(r=>r.date===day.date).map(({id,owner,confirmed,routeSignature,legId,claimAmount,visitCompany,machineName,purpose,note,distinctTripKey})=>({id,owner,confirmed,routeSignature,legId,claimAmount,visitCompany,machineName,purpose,note,distinctTripKey}))]);
     }
-    return {TIMING,effectiveTimes,provisionalLabel,suggestion,clone,minutes,rebuild,signature,invalidate,candidates,validDecision,confirm,totals,distance,fingerprint};
+    return {TIMING,effectiveTimes,provisionalLabel,suggestion,clone,minutes,rebuild,signature,invalidate,candidates,validDecision,confirm,revisionGroups,totals,distance,fingerprint};
 })();
 if(typeof module!=='undefined')module.exports=EtcJourney;

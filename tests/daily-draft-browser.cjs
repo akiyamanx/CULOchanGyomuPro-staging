@@ -1,4 +1,4 @@
-// Actual staged UI in two isolated browser profiles, using a shared mock Drive.
+// Staging parity UI in two isolated browser profiles, using a shared mock Drive.
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),prefix='/CULOchanGyomuPro-staging/';
@@ -92,6 +92,8 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
    EtcWorkflow.load({records:[rec,{...rec,date:'2026-03-05',id:'different-day'}],days:{[date]:day},selectedDate:date});
    await document.getElementById('etcReflect').onclick();
  },{date,image});
+ await row(A).locator('.exp-measured-distance').fill('127.2');
+ assert.equal(await row(A).locator('.exp-gas').inputValue(),'816');
  await A.locator('#draftReceiptSource').selectOption('none');
  await A.locator('#dailyDraftCreate').click();
  await view(A,'Drafts');await local(A).waitFor();assert.match(await local(A).innerText(),/作り途中[\s\S]*駐車場の明細待ち[\s\S]*ETC 1件/);
@@ -108,6 +110,11 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  await local(B).getByRole('button',{name:'開く・修正'}).click();
  await B.waitForFunction(()=>document.querySelector('.exp-highway')?.value==='1720');
  assert.equal(await row(B).locator('.exp-distance').inputValue(),'127');
+ assert.equal(await row(B).locator('.exp-distance').getAttribute('readonly'),'');
+ assert.equal(await row(B).locator('.exp-measured-distance').inputValue(),'127.2');
+ assert.equal(await row(B).locator('.exp-gas').inputValue(),'816');
+ assert.equal((await summary(B)).rows[0].mileageRule,'fractional-v104');
+
  // Restore and select a realistic saved receipt on the second browser profile.
  await B.evaluate(async ({date,image})=>{
     const q=await ParkingManager.append([{date,visitCompany:'試験訪問先',amount:500,imageDataUrl:image,machineName:'試験機種',purpose:'点検'}]);
@@ -164,7 +171,9 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  await B.locator('#dailyDraftPdf').click();
  await B.waitForFunction(()=>window.dailyPdfReport?.length===2);
  const pdf=await B.evaluate(()=>window.dailyPdfReport);
- assert.match(pdf[0],/総合計: 3,030円/);assert.equal(pdf[1],'交通費精算_2026-03.pdf');
+ assert.match(pdf[0],/127\.2キロ/);
+ assert.match(pdf[0],/816円/);
+ assert.match(pdf[0],/総合計: 3,036円/);assert.equal(pdf[1],'交通費精算_2026-03.pdf');
  await fresh(B);
  await B.reload({waitUntil:'load'});
  await B.locator('[data-tab="expense"]').click();

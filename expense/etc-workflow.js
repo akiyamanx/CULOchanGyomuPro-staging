@@ -175,6 +175,15 @@ const EtcWorkflow = (() => {
             [d.stops[index],d.stops[next]]=[d.stops[next],d.stops[index]];updateRoute();
         }else if(action==='remove-stop') {if(!confirm(d.stops[index].name+'をこの日の訪問順から外しますか？'))return;d.stops.splice(index,1);updateRoute();}
         else if(action==='candidate') {const r=state.records[index],candidate=EtcJourney.candidates(r,d)[0];if(candidate){chooseLeg(r,candidate.id);r.legSuggested=false;}}
+        else if(action==='distinct-trips') {
+            const group=EtcJourney.revisionGroups(state.records,state.selectedDate).get(state.records[index]?.id);
+            if(!group)return;
+            if(group.distinct)group.records.forEach(r=>delete r.distinctTripKey);
+            else {
+                if(!confirm('原本を見比べ、候補 '+group.records.length+'件すべてが再発行ではなく、別々の走行だと確認できましたか？'))return;
+                group.records.forEach(r=>r.distinctTripKey=group.key);
+            }
+        }
         else if(action==='confirm') {if(d?.planChanged)throw new Error('変更された訪問予定を先に読み直してください。');EtcJourney.confirm(state.records[index],d);}
         else if(action==='calculate') {await calculate();return;}
         const openStops=el('etcStopsDetails')?.open,openLegs=el('etcLegsDetails')?.open;
@@ -247,6 +256,9 @@ const EtcWorkflow = (() => {
             return oldRoute === EtcJourney.signature(day) && Number(row.distance) === EtcJourney.distance(day);
         } catch { return false; }
     }
+    function requireNoReissue(total) {
+        if(total.revisionConflict)throw new Error('同じ走行の再発行候補があります。原本を確認し、古い証明書は「提出しない」で確定してください。別々の走行なら「別走行として確認」を使えます。');
+    }
     function assertSynced() {
         if(!ready)throw new Error('ETCの保存データを確認中です。');
         const evidence=statementState();
@@ -263,7 +275,7 @@ const EtcWorkflow = (() => {
                 continue;
             }
             if(!d||d.planChanged||row.etcPdfFingerprint!==EtcJourney.fingerprint(evidence.records,d))throw new Error(row.date+' のETC・訪問順が変更されています。明細を確認して精算書へ反映し直してください。');
-            const total=EtcJourney.totals(evidence.records,d);
+            const total=EtcJourney.totals(evidence.records,d);requireNoReissue(total);
             if(ExpenseManager.parseHighway(row.highway)!==total.amount||Number(row.highwayCount)!==total.accepted.length||Number(row.distance)!==EtcJourney.distance(d))throw new Error(row.date+' の金額・距離がETC確認内容と違います。反映し直してください。');
         }
         return staleMileageRows;
@@ -272,14 +284,14 @@ const EtcWorkflow = (() => {
         if(savedDraftEtc&&!draftMode)throw new Error('精算書を変更するには「この下書きのETCに戻る」を選んでください。');
         await capture();const d=day();if(!d)throw new Error('この日の訪問順を先に登録してください。');
         if(d.planChanged)throw new Error('変更された予定を読み直して確認してください。');
-        const totals=EtcJourney.totals(state.records,d),km=EtcJourney.distance(d);
+        const totals=EtcJourney.totals(state.records,d);requireNoReissue(totals);const km=EtcJourney.distance(d);
         if(totals.pending&&!confirm('要確認 '+totals.pending+'件は除外します。確定した本部分 '+totals.accepted.length+'件だけ反映しますか？'))return;
         ExpenseManager.applyEtcDay(d,totals,km,EtcJourney.fingerprint(state.records,d));
     }
     async function preview() {
         await capture();const d=day();if(!d||d.planChanged)throw new Error('訪問順を確認してください。');
         if(ExpenseManager.blocksEtcSubmission(d.date))throw new Error(d.date+' の高速代は保留または対象外です。明細は残っていますが、提出用PDFにはできません。');
-        const total=EtcJourney.totals(state.records,d);if(!total.accepted.length)throw new Error('本部に提出する明細を確認して確定してください。');
+        const total=EtcJourney.totals(state.records,d);requireNoReissue(total);if(!total.accepted.length)throw new Error('本部に提出する明細を確認して確定してください。');
         if(total.pending&&!confirm('要確認 '+total.pending+'件を除き、本部の確定分だけPDFにしますか？'))return;
         const items=total.accepted.map(r=>({...r,captionLines:['日付：'+r.date+' '+r.time,'区間：'+(r.legId==='shared'?'共通区間':d.legs.find(l=>l.id===r.legId).label),'訪問先：'+r.visitCompany,'目的：'+r.machineName+'・'+r.purpose,...(r.claimAmount!==r.amount?['本部提出額：'+r.claimAmount+'円（証明書 '+r.amount+'円）']:[]),...(r.note?['メモ：'+r.note]:[])]}));
         await ParkingPdf.generate({items,pageSize:Number(el('etcPageSize').value),title:'高速道路利用明細',sourceLabel:'ETC・本部提出分'});
