@@ -52,10 +52,10 @@ test('起動処理(BackupStore.start→ready→init)・OAuth・Gmail取り込み
     assert.doesNotMatch(hook, /location\.|history\.|localStorage|AppStorage|indexedDB|fetch\(/);
 });
 
-test('SW: オープニング一式を控えに入れ、お試し版の現行版は v133（本番 v82 は触らない）', () => {
+test('SW: オープニング一式を控えに入れ、お試し版の現行版は v134（本番 v82 は触らない）', () => {
     const sw = read('sw.js');
     for (const f of ['./opening.css', './opening.js', './opening-scene.js', './opening-audio.js']) assert.ok(sw.includes("'" + f + "'"), f);
-    assert.match(sw, /CACHE_PREFIX \+ \(IS_STAGING \? 'v133' : 'v82'\)/);
+    assert.match(sw, /CACHE_PREFIX \+ \(IS_STAGING \? 'v134' : 'v82'\)/);
 });
 
 test('印刷ではオープニングを出さない', () => {

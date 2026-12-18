@@ -78,3 +78,42 @@ test('スキャンOCRでチェック欄が口に化けても、ファイル名�
     assert.equal(item.purpose, '修理');
     assert.ok(item.warnings.some(w => /ファイル名/.test(w)));
 });
+
+const multipleSites = (rows, total = 3) => [
+    'MFD>JRO 業務 依頼 書',
+    '依頼日 2026/12/14',
+    '口修理 還現地調査',
+    '顧客名　株式会社架空レンタル',
+    ...rows,
+    `架空レンタル ${total}店舗の現地調査をお願い致します。`,
+    '先方へ候補日を3日ほど提示したいため、現調可能日の確認をお願い致します。',
+    '特記事項',
+    '受付年月日',
+    '連絡先 / 東京都架空市別住所1-2-3'
+].join('\n');
+const multiRows = [
+    '・南駅前店/千葉県架空市南中央東1-8-7',
+    '所在地　・中央通り店/千葉県架空市中央2－13－25',
+    '・ 北駅前店/千葉県架空市北町２-７-２１'
+];
+test('同じ依頼書の住所欄に縦並びの3店舗は、1店舗ずつ日程未定で返す', () => {
+    const items = Parser.parsePdfText(multipleSites(multiRows), '業務依頼書_架空（現調3店舗）.pdf · 1ページ');
+    assert.deepEqual(items.map(({company,address,purpose,appoDate}) => [company,address,purpose,appoDate]), [
+        ['株式会社架空レンタル 南駅前店','千葉県架空市南中央東1-8-7','その他',''],
+        ['株式会社架空レンタル 中央通り店','千葉県架空市中央2-13-25','その他',''],
+        ['株式会社架空レンタル 北駅前店','千葉県架空市北町2-7-21','その他','']
+    ]);
+    assert.ok(items.every(x => x.note.includes('現地調査')));
+});
+test('一部の住所が読めないときは黙って省かず、確認用の空欄にする', () => {
+    const items = Parser.parsePdfText(multipleSites(multiRows.slice(0,2)), '業務依頼書_架空（現調3店舗）.pdf · 1ページ');
+    assert.equal(items.length,3);
+    assert.equal(items[2].address,'');
+    assert.match(items[2].warnings.join(' '),/2.*3|3.*2/);
+});
+test('旧取り込みの本社名だけの同一住所は登録済みとして扱い、別店舗は一致しない', () => {
+    const [,central] = Parser.parsePdfText(multipleSites(multiRows), '業務依頼書.pdf · 1ページ');
+    assert.equal(Parser.sameListedSite(central,{company:'株式会社架空レンタル',address:'・中央通り店/千葉県架空市中央2－13－25',purpose:'その他',appoDate:'2026-12-23T10:00'}),true);
+    assert.equal(Parser.sameListedSite(central,{company:'株式会社架空レンタル',address:'千葉県架空市北町2-7-21',purpose:'その他'}),false);
+    assert.equal(Parser.sameListedSite(central,{company:'別会社',address:central.address,purpose:'その他'}),false);
+});

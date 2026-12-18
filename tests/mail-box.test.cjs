@@ -545,3 +545,20 @@ test('会社名候補は依頼の登録後だけ増え、表記違いや別月�
     assert.equal(names().filter(x=>x.includes('ワカバテスト')).length,1);
     assert.equal(BackupFormat.allowedKey('gyomupro_visit_names_seed'),false);
 });
+
+test('Gmail: 1枚の依頼書から3店舗を日程未定に登録し、再取得でも3件のまま', () => {
+    const { mb, store } = setup(legacy());
+    const parser = require('../map/request-parser');
+    const items = parser.parsePdfText([
+        '業務依頼書','顧客名 株式会社架空商事','・南駅前店/千葉県架空市南1-2-3',
+        '所在地 ・中央店/千葉県架空市中央2-3-4','・北駅前店/千葉県架空市北3-4-5',
+        '3店舗の現地調査をお願い致します。','特記事項'
+    ].join('\n'),'業務依頼書（現調3店舗）.pdf · 1ページ');
+    const m = mail('multisite',[att('pdf1','業務依頼書（現調3店舗）.pdf','pdf',items)]);
+    assert.equal(mb.ingest([m]).registered, 3);
+    assert.equal(mb.ingest([m]).registered, 0);
+    const actual = customersOf(store,'unscheduled');
+    assert.deepEqual(actual.map(r=>r.company), ['株式会社架空商事 南駅前店','株式会社架空商事 中央店','株式会社架空商事 北駅前店']);
+    assert.equal(new Set(actual.map(r=>r.mailKey)).size,3);
+    assert.ok(actual.every(r=>r.appoDate==='' && r.status==='pending'));
+});
