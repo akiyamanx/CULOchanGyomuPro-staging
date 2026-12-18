@@ -253,6 +253,41 @@ const RequestParser = (() => {
         if (/業務依頼/.test(fileName) && firstPage) return {ok:true, reason:'ファイル名が業務依頼書で、文字が読み取れなかった1ページ目です。'};
         return {ok:false, reason:'業務依頼書の見出しも、顧客名と所在地の項目もないため、依頼書として取り込みません。'};
     }
+    const PREFECTURE = /^(?:東京都|北海道|京都府|大阪府|[一-龯]{2,3}県)/u;
+    const siteAddressText = value => text(value).normalize('NFKC').replace(/\s+/g,'').replace(/[‐‑‒–—−－]/g,'-').replace(/(?<=\d)ー(?=\d)/g,'-');
+    const siteAddress = value => siteAddressText(value).toLowerCase();
+    function listedLocations(lines, source) {
+        const anchor = lines.findIndex(line => /所在地|設置先住所/.test(line));
+        if (anchor < 0) return null;
+        const start = lines.findLastIndex((line, i) => i < anchor && /顧客名|設置先名/.test(line));
+        const region = lines.slice(Math.max(start + 1, anchor - 5), anchor + 9);
+        const hint = lines.join('\n').match(/(?:^|[^\d])(\d{1,2})\s*(?:か|ヶ|箇)?店舗(?:分)?の(?:現地調査|現調)/m)
+            || String(source).normalize('NFKC').match(/(?:現調|現地調査)\s*(\d{1,2})\s*店舗/);
+        const expected = hint && Number(hint[1]) >= 2 && Number(hint[1]) <= 20 ? Number(hint[1]) : 0;
+        const sites = [];
+        for (const line of region) {
+            if (/特記事項|過去の履歴|受付年月日|候補日/.test(line)) break;
+            const match = line.replace(/^.*?(?:所在地|設置先住所)[\s:：]*/, '')
+                .match(/^[\s・･●•*\-]*([^/／:：\n]{1,45}(?:店|支店|営業所|事業所|センター))[\s]*[/／:：]\s*(?:〒?\s*\d{3}-\d{4}\s*)?(.+)$/u);
+            if (!match) continue;
+            const address = siteAddressText(match[2]);
+            if (!PREFECTURE.test(address) || !/\d+(?:-\d+|番地)/.test(address)) continue;
+            if (!sites.some(site => siteAddress(site.address) === siteAddress(address))) sites.push({name:clean(match[1]), address});
+        }
+        return sites.length >= 2 || expected ? {sites, expected:Math.max(sites.length,expected)} : null;
+    }
+    // PDFから再追加する場合、先に旧版で登録された同じ店舗は日時や登録先の月が変わっていても残す。
+    function sameListedSite(item, other) {
+        if (!item?.listedSite || !item.address || !other?.address || !item.company || !other.company) return false;
+        const lhs = siteAddress(item.address);
+        // 旧版が「店舗名/住所」を住所欄に残した場合も照合する。
+        const rhs = siteAddress(other.address).split('/').at(-1).replace(/^〒?\d{3}-\d{4}/,'');
+        const a = lhs.match(PREFECTURE)?.[0], b = rhs.match(PREFECTURE)?.[0];
+        if (a && b && a !== b) return false;
+        const company = norm(other.company);
+        return lhs.replace(PREFECTURE,'') === rhs.replace(PREFECTURE,'')
+            && (company === norm(item.company) || company === norm(item.listedSite));
+    }
     function parsePdfText(raw, source = '') {
         if (!requestDocumentCheck(raw, source).ok) return [];
         const lines = text(raw).normalize('NFKC').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -308,6 +343,23 @@ const RequestParser = (() => {
         const special = customerForm ? formNotes(joined) : '';
         item.note = unique([dateText && `設置・予定日（原文）: ${dateText}`, special, noteIndex >= 0 ? joined.slice(noteIndex).trim() : '']).join('\n');
         item.warnings.push('PDFの読取結果です。会社名・住所・電話・日程を原本と照合してください。');
+        const listed = listedLocations(joined.split('\n'), source);
+        if (listed && item.company) {
+            const request = joined.match(/[^\n]*(?:現地調査|現調)を(?:お願い|依頼)[^\n]*/);
+            if (request && !item.purpose) {
+                item.purpose = 'その他';
+                item.warnings = item.warnings.filter(w => !w.includes('作業内容'));
+            }
+            const siteNote = unique([request?.[0]?.trim(), item.note]).join('\n');
+            const result = listed.sites.map(site => ({...item, company:`${item.company} ${site.name}`, address:site.address,
+                listedSite:item.company, note:siteNote, warnings:[...item.warnings]}));
+            const missing = listed.expected - result.length;
+            for (let i=0; i<missing; i++) {
+                result.push({...item, address:'', listedSite:item.company, note:siteNote,
+                    warnings:[...item.warnings,`原本は${listed.expected}店舗ですが、住所を読めたのは${listed.sites.length}店舗です。原本で店舗名と住所を確認してください。`]});
+            }
+            return result;
+        }
         return [item]; // 読めない項目も空欄で表示し、確認画面で補える。
     }
     function duplicate(candidate, existing) {
@@ -320,6 +372,6 @@ const RequestParser = (() => {
             && norm(candidate.purpose) === norm(existing.purpose)
             && (candidate.appoDate || '') === (existing.appoDate || ''));
     }
-    return {parseRows, parsePdfText, requestDocumentCheck, appointment, duplicate, norm, scheduleLabel, scheduleLabels};
+    return {parseRows, parsePdfText, requestDocumentCheck, appointment, duplicate, sameListedSite, norm, scheduleLabel, scheduleLabels};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = RequestParser;

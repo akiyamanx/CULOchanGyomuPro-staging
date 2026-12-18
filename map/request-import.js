@@ -6,7 +6,8 @@ const RequestImport = (() => {
     const status = value => { document.getElementById('requestImportStatus').textContent = value; };
     const targetMonth = () => document.getElementById('requestImportMonth').value;
     const existing = () => DataStorage.getCustomersForWorkspace(targetMonth());
-    const mfIndex = () => MfDedupe.index([...new Set([...DataStorage.getWorkspaces().map(w => w.id), targetMonth()])].map(ws => ({ ws, customers: DataStorage.getCustomersForWorkspace(ws) })));
+    const allLists = () => [...new Set([...DataStorage.getWorkspaces().map(w => w.id), targetMonth()])].map(ws => ({ ws, customers: DataStorage.getCustomersForWorkspace(ws) }));
+    const sameActiveSite = (item, other) => RequestParser.sameListedSite(item, other) && other.status !== 'completed' && (!item.purpose || !other.purpose || item.purpose === other.purpose);
 
     function setBusy(value) {
         busy = value;
@@ -54,9 +55,11 @@ const RequestImport = (() => {
     }
     function reviewDuplicates() {
         let known;
-        try { known = existing(); }
+        try { known = [...existing()]; }
         catch (error) { status('登録先の保存済みデータを読み込めません。月またはバックアップを確認してください。'); return; }
-        const mfIdx = mfIndex();
+        const lists = allLists();
+        const all = lists.flatMap(l=>l.customers);
+        const mfIdx = MfDedupe.index(lists);
         candidates.forEach(item => {
             // 本体番号(MF)があれば「同じ番号・同じ作業・まだ終わっていない」ものだけを登録済みとみなす。無ければ今まで通り。
             const mf = MfDedupe.mfOf(item);
@@ -64,8 +67,9 @@ const RequestImport = (() => {
             item.mfDuplicate = d.action !== 'add';
             item.sameUnit = d.action === 'add' && d.sameUnit;
             if (d.action === 'add') MfDedupe.remember(mfIdx, item, targetMonth());
-            item.possibleDuplicate = item.mfDuplicate || (!mf && known.some(other => RequestParser.duplicate(item,other)));
-            item.selected = !item.possibleDuplicate && (!item.dateNeedsReview || item.sourceDateChecked === true);
+            item.listedDuplicate = !mf && all.some(other => sameActiveSite(item,other));
+            item.possibleDuplicate = item.listedDuplicate || item.mfDuplicate || (!mf && known.some(other => RequestParser.duplicate(item,other)));
+            item.selected = !item.possibleDuplicate && (!item.listedSite || !!item.address) && (!item.dateNeedsReview || item.sourceDateChecked === true);
             known.push(item);
         });
         render();
@@ -75,9 +79,9 @@ const RequestImport = (() => {
     }
     function render() {
         document.getElementById('requestImportResults').innerHTML = candidates.map((item,index) =>
-            `<article class="request-card"><label class="request-select"><input type="checkbox" data-index="${index}" data-field="selected" ${item.selected?'checked':''}>${index+1}. ${esc(item.company || '会社名を確認してください')}</label>
+            `<article class="request-card"><label class="request-select"><input type="checkbox" data-index="${index}" data-field="selected" ${item.selected?'checked':''} ${item.listedDuplicate?'disabled':''}>${index+1}. ${esc(item.company || '会社名を確認してください')}</label>
             <p class="request-source">${esc(item.kind)} · ${esc(item.source)}</p>
-            ${item.mfDuplicate?`<p class="request-warning">同じ本体番号(MF)で同じ作業${item.purpose?`（${esc(item.purpose)}）`:''}の訪問先がまだ終わっていないため、登録しません。別の作業なら作業内容を変えてください。</p>`:item.sameUnit?`<p class="request-source request-note">同じ本体(MF)の別の依頼${item.purpose?`（${esc(item.purpose)}）`:''}として登録します。</p>`:item.possibleDuplicate?'<p class="request-warning">登録済み、または今回の候補と重複の可能性があります。追加したい別作業の場合だけチェックしてください。</p>':''}
+            ${item.mfDuplicate?`<p class="request-warning">同じ本体番号(MF)で同じ作業${item.purpose?`（${esc(item.purpose)}）`:''}の訪問先がまだ終わっていないため、登録しません。別の作業なら作業内容を変えてください。</p>`:item.sameUnit?`<p class="request-source request-note">同じ本体(MF)の別の依頼${item.purpose?`（${esc(item.purpose)}）`:''}として登録します。</p>`:item.listedDuplicate?'<p class="request-warning">同じ店舗は登録済みです。既存の予定は変更せず、今回の追加から外します。</p>':item.possibleDuplicate?'<p class="request-warning">登録済み、または今回の候補と重複の可能性があります。追加したい別作業の場合だけチェックしてください。</p>':''}
             ${(item.warnings || []).map(w=>`<p class="request-warning">${esc(w)}</p>`).join('')}
             <div class="request-grid">${input(item,index,'company','会社名 *')}${input(item,index,'address','住所 *')}
             <label class="request-field">作業内容<select data-index="${index}" data-field="purpose">${['','メンテナンス','修理','本体設置','その他'].map(p=>`<option value="${p}" ${item.purpose===p?'selected':''}>${p||'未設定'}</option>`).join('')}</select></label>
@@ -128,11 +132,21 @@ const RequestImport = (() => {
         let saved = false;
         try {
             const known = existing();
-            const mfIdx = mfIndex();
-            const fresh = selected.filter(item => { const d = MfDedupe.decide(item, month, mfIdx); if (d.action !== 'add') return false; MfDedupe.remember(mfIdx, item, month); return true; });
-            const skippedMf = selected.length - fresh.length;
+            const lists = allLists();
+            const all = lists.flatMap(l=>l.customers);
+            const mfIdx = MfDedupe.index(lists);
+            let skippedSites = 0, skippedMf = 0;
+            const fresh = selected.filter(item => {
+                const d = MfDedupe.decide(item, month, mfIdx);
+                if (d.action !== 'add') { skippedMf++; return false; }
+                if (all.some(other => sameActiveSite(item,other))) { skippedSites++; return false; }
+                MfDedupe.remember(mfIdx, item, month);
+                all.push(item);
+                return true;
+            });
+            if (!fresh.length) { status('選んだ訪問先は登録済みです。既存データは変更していません。'); return; }
             const added = fresh.map((item,index) => {
-                const {selected,sourceDateChecked,possibleDuplicate,mfDuplicate,sameUnit,warnings,previewUrl,originalText,kind,workDateText,titleText,...customer} = item;
+                const {selected,sourceDateChecked,possibleDuplicate,listedDuplicate,mfDuplicate,sameUnit,warnings,previewUrl,originalText,kind,workDateText,titleText,...customer} = item;
                 return {...customer,dateNeedsReview:item.dateNeedsReview === true && !item.appoDate,unitCount:Number(item.unitCount),id:'c_'+crypto.randomUUID(),routeId:null,status:'pending',createdAt:new Date().toISOString()};
             });
             if (!DataStorage.getWorkspaces().some(ws=>ws.id===month)) DataStorage.createWorkspace(month);
@@ -143,7 +157,7 @@ const RequestImport = (() => {
             if (typeof updateWsButton === 'function') updateWsButton();
             candidates = [];
             document.getElementById('requestImportResults').replaceChildren();
-            status(`${month}に${added.length}件を追加登録しました。${skippedMf ? `同じ本体番号(MF)・同じ作業の訪問先がまだ終わっていない${skippedMf}件は登録していません。` : ''}既存の訪問先・ルートは保持しています。`);
+            status(`${month}に${added.length}件を追加登録しました。${skippedMf ? `同じ本体番号(MF)・同じ作業の訪問先がまだ終わっていない${skippedMf}件は登録していません。` : ''}${skippedSites ? `登録済みの店舗${skippedSites}件は追加していません。` : ''}既存の訪問先・ルートは保持しています。`);
             document.getElementById('requestImportErrors').textContent = '';
             updateCount();
             MapCore.refreshAllMarkers();
