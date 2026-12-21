@@ -321,6 +321,37 @@ let pause, corrupt=false, deleteBudget=Infinity, removeId=0;
  assert.equal(packet.overnight,true);
  assert.deepEqual(packet.rows.map(r=>[r.date,r.parking]),[[first,'200'],[last,'300']]);
  assert.equal(await list(B,last).count(),1);
+ // An existing overnight packet must reopen and update without changing dates.
+ await list(B,first).getByRole('button',{name:'開く・修正'}).click();
+ await B.waitForFunction(()=>document.querySelectorAll('.exp-row').length===2);
+ await row(B).locator('.exp-measured-distance').fill('312.5');
+ await row(B).locator('.exp-highway').fill('500,1400,2100');
+ await B.locator('.exp-row').last().locator('.exp-highway').fill('2100,1400,500');
+ await B.locator('#expDraftSave').click();
+ await status(B,/この端末に保存しました/);
+ const updatedTrip=await B.evaluate(d=>ExpenseDraftStore.get('daily_'+d),first);
+ assert.equal(updatedTrip.overnight,true);
+ assert.deepEqual(updatedTrip.rows.map(r=>r.date),[first,last]);
+ assert.equal(updatedTrip.rows[0].measuredDistance,'312.5');
+ assert.equal(updatedTrip.rows[0].highway,'500,1400,2100');
+ assert.equal(updatedTrip.rows[1].highway,'2100,1400,500');
+ await view(B,'Drafts');
+ await list(B,first).getByRole('button',{name:'保存済みの内容をDriveへ'}).click();
+ await status(B,/同期しました/);
+ await refresh(A);
+ await online(A,first).getByRole('button',{name:'この日を端末に取り込む'}).click();
+ await status(A,/端末に保存しました/);
+ const ret=await A.evaluate(d=>ExpenseDraftStore.get('daily_'+d),first);
+ assert.equal(ret.rows[0].measuredDistance,'312.5');
+ assert.equal(ret.rows[1].highway,'2100,1400,500');
+ // Changing the last day is still blocked, and no new packet is created.
+ await list(B,first).getByRole('button',{name:'開く・修正'}).click();
+ await B.waitForFunction(()=>document.querySelectorAll('.exp-row').length===2);
+ await B.locator('.exp-row').last().locator('.exp-date').fill('2026-03-25');
+ await B.locator('#expDraftSave').click();await status(B,/保存済みの出張の作業日は変更できません/);
+ assert.deepEqual((await B.evaluate(d=>ExpenseDraftStore.get('daily_'+d),first)).rows.map(r=>r.date),[first,last]);
+ await view(B,'Drafts');
+
  // Purge an actual synced copy with both kinds of evidence; leave the sources in their separate stores.
  const sourceBefore=await B.evaluate(async date=>{
     const draft=await ExpenseDraftStore.get('daily_'+date);

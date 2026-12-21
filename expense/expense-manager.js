@@ -747,7 +747,7 @@ const ExpenseManager = (() => {
     // 下書き保存・読込・削除
     // ==========================================
     function selectDraftForEditing(draft) {
-        _activeDraft = draft && {id:draft.id, createdAt:draft.createdAt || Number(draft.id) || 0, updatedAt:draft.updatedAt || 0,workDate:draft.workDate,dailyBase:draft.dailyBase,dailyAccount:draft.dailyAccount,dailyCorrectedFrom:draft.dailyCorrectedFrom};
+        _activeDraft = draft && {id:draft.id, createdAt:draft.createdAt || Number(draft.id) || 0, updatedAt:draft.updatedAt || 0,workDate:draft.workDate,dailyBase:draft.dailyBase,dailyAccount:draft.dailyAccount,dailyCorrectedFrom:draft.dailyCorrectedFrom,overnight:draft.overnight===true,rows:(draft.rows||[]).map(r=>({date:r.date}))};
         renderHighwayHolds();
         const save = document.getElementById('expDraftSave');
         const copy = document.getElementById('expDraftCopy');
