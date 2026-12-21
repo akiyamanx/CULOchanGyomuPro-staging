@@ -4,8 +4,9 @@ const EtcDocument = (() => {
     function parseCell(text) {
         const s = normal(text), d = s.match(/(\d{2,4})年(\d{1,2})月(\d{1,2})日/);
         const time = s.match(/(\d{1,2})時(\d{1,2})分/), fee = s.match(/通行料金[¥￥]([\d,]+)[-ー]?/);
-        const number = s.match(/取扱番号([A-Z0-9]+-[A-Z0-9]+-[A-Z0-9]+)/);
+        const number = s.replace(/[‐‑‒–—−]/g,'-').match(/取扱番号([A-Z0-9]+-[A-Z0-9]+-[A-Z0-9]+)/);
         const issuer = s.match(/登録番号[:：]?(T\d{13})/);
+        const pending = s.includes('通行料金は確定しておりません');
         let date = '';
         if (d) {
             const y = Number(d[1]) + (d[1].length === 2 ? 2000 : 0), m = Number(d[2]), day = Number(d[3]);
@@ -18,11 +19,19 @@ const EtcDocument = (() => {
         const exit = s.match(/料金所\(至\)(.*?)(?=\d{2,4}年)/)?.[1] || '';
         const clock = time && +time[1]<24 && +time[2]<60 ? time[1].padStart(2,'0')+':'+time[2].padStart(2,'0') : '';
         return {date,time:clock,amount,entry,exit,number:number?.[1] || '',issuer:issuer?.[1] || '',
-            valid:Boolean(date && clock && Number.isSafeInteger(amount) && amount>=0 && number && issuer)};
+            ...(pending?{fareStatus:'pending'}:{}),
+            valid:Boolean(date && clock && Number.isSafeInteger(amount) && amount>=0 && number && (issuer || pending))};
     }
     function pageCells(items,width,height) {
-        if (Math.abs(width/height-842/595)>.025) throw new Error('A4横・5列×2段のETC利用証明書に対応しています。');
-        const sx=width/842,sy=height/595,cells=[];
+        const landscape=Math.abs(width/height-842/595)<=.025;
+        const portrait=Math.abs(width/height-595/842)<=.025;
+        if(!landscape&&!portrait)throw new Error('A4・5列×2段のETC利用証明書に対応しています。');
+        // Android print-to-PDF can place the entire landscape sheet at the top of
+        // portrait A4, uniformly shrunk to the page width. Never stretch the crop
+        // into the empty bottom half, or accept an unrelated portrait layout.
+        const sx=width/842,sy=portrait?sx:height/595,cells=[];
+        if(portrait&&items.some(i=>i.y>595*sy&&normal(i.text)))
+            throw new Error('縦向きPDFの証明書の配置が異なります。原本を確認してください。');
         const xs=[17.28,177.48,335.88,494.28,652.68,809.28],ys=[17.92,297.28,577.72];
         for(let row=0;row<2;row++) for(let col=0;col<5;col++) {
             const rect={x:(xs[col]-.4)*sx,y:(ys[row]-.4)*sy,w:(xs[col+1]-xs[col]+.8)*sx,h:(ys[row+1]-ys[row]+.8)*sy};
@@ -34,7 +43,7 @@ const EtcDocument = (() => {
             if(!normal(text).includes('利用証明書'))throw new Error('証明書の枠を確認できないページがあります。異なる配置・画像PDFは未対応です。');
             const data=parseCell(text);
             if(!data.valid)throw new Error('日付・時刻・通行料金・取扱番号を確認できない証明書があります。原本を確認してください。');
-            cells.push({...data,rect,id:'etc-proof:'+data.issuer+':'+data.number});
+            cells.push({...data,rect,id:'etc-proof:'+(data.issuer||'pending')+':'+data.number});
         }
         if(!cells.length)throw new Error('文字データのあるETC利用証明書を選んでください。画像PDFは未対応です。');
         return cells;

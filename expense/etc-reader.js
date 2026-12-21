@@ -5,7 +5,7 @@ const EtcPdfReader = (() => {
         if(file.size>20*1024*1024)throw new Error('PDFは20MBまでです。');
         library ||= import(BASE+'build/pdf.min.mjs').catch(e=>{library=null;throw e;});
         const lib=await library;lib.GlobalWorkerOptions.workerSrc=BASE+'build/pdf.worker.min.mjs';
-        const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,cMapUrl:BASE+'cmaps/',cMapPacked:true,standardFontDataUrl:BASE+'standard_fonts/'});
+        const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,cMapUrl:BASE+'cmaps/',cMapPacked:true,standardFontDataUrl:BASE+'standard_fonts/'});
         const abort=()=>task.destroy().catch(()=>{});signal.addEventListener('abort',abort,{once:true});
         const records=[];
         try {

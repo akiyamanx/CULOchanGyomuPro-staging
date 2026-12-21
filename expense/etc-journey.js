@@ -73,7 +73,7 @@ const EtcJourney = (() => {
     function validDecision(record,day) {
         if(!record.confirmed || !day || record.routeSignature!==signature(day))return false;
         if(record.owner==='other')return true;
-        if(record.owner!=='hq')return false;
+        if(record.owner!=='hq'||record.fareStatus==='pending')return false;
         if(record.legId!=='shared' && !day.legs.some(l=>l.id===record.legId))return false;
         return Number.isSafeInteger(record.claimAmount) && record.claimAmount>=0 && record.claimAmount<=record.amount &&
             Boolean(record.visitCompany?.trim() && record.machineName?.trim() && record.purpose?.trim() && (record.legId!=='shared'||record.note?.trim()));
@@ -81,6 +81,7 @@ const EtcJourney = (() => {
     function confirm(record,day) {
         if(!day)throw new Error('先にこの日の訪問順を登録してください。');
         if(record.owner==='hold'){record.confirmed=false;return;}
+        if(record.owner==='hq'&&record.fareStatus==='pending')throw new Error('料金未確定の利用証明書です。確定後の証明書を取得するまで保留してください。');
         const candidate={...record,confirmed:true,routeSignature:signature(day)};
         if(!validDecision(candidate,day))throw new Error('移動区間・提出額（元の金額以下）・訪問先・機種・目的を確認してください。共通区間はメモも必要です。');
         Object.assign(record,candidate);
@@ -91,7 +92,7 @@ const EtcJourney = (() => {
         const grouped=new Map(), byId=new Map(), norm=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'');
         if(!date)return byId;
         for(const r of records) {
-            if(r.date!==date || !r.id || !r.issuer || !/^\d{2}:\d{2}$/.test(r.time) || !norm(r.exit))continue;
+            if(r.date!==date || !r.id || (!r.issuer&&r.fareStatus!=='pending') || !/^\d{2}:\d{2}$/.test(r.time) || !norm(r.exit))continue;
             const key=JSON.stringify([r.issuer,r.time,norm(r.entry),norm(r.exit)]);
             if(!grouped.has(key))grouped.set(key,new Map());
             grouped.get(key).set(r.id,r);
