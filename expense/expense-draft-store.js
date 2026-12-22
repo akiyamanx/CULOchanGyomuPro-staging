@@ -131,7 +131,7 @@ const ExpenseDraftStore = (() => {
     }
     // Synchronize exactly one day. Compare the local version inside the write transaction,
     // including in another tab. A lost acknowledgement leaves the local data unchanged.
-    async function syncDaily(draft, expected, stillConnected) {
+    async function syncDaily(draft, expected, stillConnected, {keepDeviceCopy=false}={}) {
         await write((tx,abort)=>{
             const records=tx.objectStore('drafts'), request=records.get(draft.id);
             request.onsuccess=()=>{
@@ -142,7 +142,12 @@ const ExpenseDraftStore = (() => {
                         (current.dailyBase||'')===(expected.dailyBase||'') && (current.dailyAccount||'')===(expected.dailyAccount||'') : !current)){
                         abort(new Error('別の画面で端末の下書きが変わりました。読み直してからやり直してください。'));return;
                     }
-                    const result={...draft,updatedAt:Math.max(Date.now(),(current?.updatedAt||0)+1)};
+                    let copies=current?.dailyDeviceCopies;
+                    if(keepDeviceCopy&&current){
+                        const {dailyDeviceCopies,...snapshot}=current;
+                        copies=[...(copies||[]),snapshot];
+                    }
+                    const result={...draft,...(copies?{dailyDeviceCopies:copies}:{}),updatedAt:Math.max(Date.now(),(current?.updatedAt||0)+1)};
                     records.put(result);tx.objectStore('summaries').put(summary(result));
                 }catch(error){abort(error);}
             };

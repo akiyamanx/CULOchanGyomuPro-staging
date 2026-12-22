@@ -316,3 +316,22 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 #expensePdfPane .expense-mode-head { background: #fbf4e8; border-inline-start-color: #926624; color: #503513; }
 #expenseDraftsPane, #expensePdfPane { max-width: 840px; }
 #expenseDraftsPane > .panel-card, #expensePdfPane > .panel-card { margin-bottom: 16px; }
+
+/* One work date remains the anchor when moving between expense views. */
+.request-entry-options { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.request-entry summary { cursor: pointer; }
+.day-guide { margin: .6rem 0; }
+.day-guide h4 { margin-top: 0; }
+.day-guide .daily-actions { flex-wrap: wrap; }
+.daily-day-entry { align-items: end; flex-wrap: wrap; }
+.daily-day-entry label { display: grid; gap: .25rem; }
+#siteCompletionDialog label:has(input:checked) { border-color: currentColor; font-weight: 600; }
+@media (max-width: 600px) {
+    .request-entry[open] { flex-basis: 100%; }
+    .request-entry-options > * { min-height: 44px; flex: 1 1 100%; }
+    .day-guide .daily-actions button { min-height: 44px; }
+}
+
+.trial-expense-intro { padding: .75rem clamp(.75rem,3vw,2rem); background: #fff6da; }
+.trial-expense-intro p { margin: .3rem 0 0; }
+.trial-expense-intro p:empty { display:none; }

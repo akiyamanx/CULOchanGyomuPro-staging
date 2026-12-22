@@ -6,7 +6,7 @@ const DailyDraftUI = (() => {
     const month=()=>el('dailyDraftMonth').value;
     let local=[], remote=[], remoteScope=null, busy=false, correcting=null;
     const trashSyncLabel='ゴミ箱への移動をDriveに反映';
-    let origin=null, notice=null;
+    let origin=null, notice=null, guideDate='';
     const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
     function placeNotice(){
         const panel=el('expenseOverview'), status=el('dailyDraftStatus');
@@ -97,13 +97,19 @@ const DailyDraftUI = (() => {
     }
     async function packetDetail(item,host) {
         if(!host.hidden){host.hidden=true;return;}
-        const saved=await current(item), data=DailyDraft.compact(saved);
+        const saved=await current(item);
+        packetContents(saved,host);
+    }
+    function packetContents(saved,host,{readOnly=false}={}) {
+        const data=DailyDraft.compact(saved);
         const heading=node('h5',label(saved)+' の保存内容');
         const note=node('p',saved.dailyTrashed?'ゴミ箱・閲覧のみ。':'保存済みの控え。提出は行いません。');
         const actions=node('div','');actions.className='daily-actions';
-        const source=scope('local',item.id,'dailyListResult');
-        actions.append(actionControl('精算書を見る',()=>ExpensePdf.openSavedPacket(saved),source));
-        if(data.parkingReceipts.items.length)actions.append(actionControl('駐車場利用明細を見る',async()=>{await ParkingPdf.generate(data.parkingReceipts,{inline:true});},source));
+        const source=scope('local',saved.id,'dailyListResult');
+        if(!readOnly){
+            actions.append(actionControl('精算書を見る',()=>ExpensePdf.openSavedPacket(saved),source));
+            if(data.parkingReceipts.items.length)actions.append(actionControl('駐車場利用明細を見る',async()=>{await ParkingPdf.generate(data.parkingReceipts,{inline:true});},source));
+        }
         const parking=node('details','');parking.append(node('summary','駐車場の領収書（'+data.parkingReceipts.items.length+'枚）'));
         const etc=node('details','');etc.append(node('summary','ETC利用明細（'+(data.etcEvidence?.records.length||0)+'件）'));
         const add=(section,items,summary)=>{
@@ -118,11 +124,130 @@ const DailyDraftUI = (() => {
         add(parking,data.parkingReceipts.items,r=>r.date+' ｜ '+formatted(r.amount,'円'));
         add(etc,data.etcEvidence?.records||[],r=>r.date+' '+r.time+' ｜ '+[r.entry,r.exit].filter(Boolean).join(' → ')+' ｜ '+formatted(r.amount,'円')+(!r.confirmed?'（要確認）':r.owner==='other'?'（対象外）':''));
         host.replaceChildren(heading,note,actions,parking,etc);host.hidden=false;
+        if(!readOnly)for(const copy of [...(saved.dailyDeviceCopies||[])].reverse()){
+            const details=node('details','');details.append(node('summary','取り込み前の端末控え（'+new Date(copy.updatedAt).toLocaleString('ja-JP')+'）'));
+            const content=node('div','');
+            content.append(document.createTextNode('閲覧用。精算やDriveの日別一覧には入りません。'));
+            content.append(compareSummary(copy));
+            const files=node('div','');packetContents(copy,files,{readOnly:true});
+            details.append(content,files);host.append(details);
+        }
+    }
+    function compareSummary(draft){
+        const data=DailyDraft.compact(draft),list=node('ul','');
+        list.append(node('li','領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+(data.etcEvidence?.records.length||0)+'件'));
+        if(data.destCompany||data.destAddress)list.append(node('li',data.destCompany||data.destAddress));
+        for(const packed of data.rows){
+            const r=HighwayReview.unpack(packed);
+            const rest=[['その他','other'],['船','ship'],['電車','train'],['航空','air'],['宿泊','hotel']].filter(([,k])=>r[k]!=null&&r[k]!=='').map(([title,k])=>title+' '+formatted(r[k],'円'));
+            list.append(node('li',r.date+'：駐車場 '+formatted(r.parking,'円')+' ／ 距離 '+formatted(r.measuredDistance??r.distance,' km')+' ／ 高速代 '+formatted(r.highway,'円')+(HighwayReview.status(r.highwayReview)==='hold'?'（保留）':HighwayReview.status(r.highwayReview)==='excluded'?'（対象外）':'')+(rest.length?' ／ '+rest.join(' ／ '):'')));
+            if(r.highwayReview?.reason)list.append(node('li','確認メモ：'+r.highwayReview.reason));
+        }
+        return list;
+    }
+    function compareView(panel,device,drive,apply){
+        panel.className='daily-packet-detail';
+        panel.replaceChildren(node('h5',drive.workDate+' のDrive版を確認'));
+        if(device){
+            panel.append(node('strong','いまの端末'),compareSummary(device));
+        }
+        panel.append(node('strong','Driveの版'),compareSummary(drive));
+        const preview=node('details',''), files=node('div','');
+        preview.append(node('summary','Driveの領収書・ETCを見る'),files);
+        packetContents(drive,files,{readOnly:true});panel.append(preview);
+        panel.append(node('p',device?'取り込んでも、今の保存済み端末版は「精算書と添付を見る」に控えとして残ります。':'取り込むまでは端末の下書きを変更しません。'));
+        panel.append(button('Drive版をこの端末に取り込む',apply,{fallback:'dailyListResult'}));
+        const cancel=node('button','閉じる');cancel.type='button';cancel.className='btn btn-secondary';cancel.onclick=()=>{panel.hidden=true;};panel.append(cancel);
+        panel.hidden=false;
+        panel.querySelector('h5').tabIndex=-1;panel.querySelector('h5').focus();
+    }
+    function setGuide(date,draft){
+        guideDate=date;
+        const guide=el('expenseDayGuide');
+        if(!guide)return;
+        guide.hidden=!date;
+        if(!date)return;
+        el('expenseDayTitle').textContent=date+' の精算';
+        el('expenseDayStatus').textContent=draft?daySummary(draft):'新しい入力 · まだこの端末に保存していません。';
+        guide.querySelector('[data-day-task="pdf"]').disabled=!draft;
+    }
+    function daySummary(draft){
+        try{return readDaySummary(draft);}
+        catch{return '保存済みの内訳を表示できません。「精算書と添付を見る」で内容を確認してください。';}
+    }
+    function readDaySummary(draft){
+        const data=DailyDraft.compact(draft), rows=data.rows.map(HighwayReview.unpack);
+        const distances=rows.map(r=>r.measuredDistance??r.distance).filter(k=>k!==''&&k!=null&&Number.isFinite(Number(k)));
+        const parking=rows.reduce((sum,r)=>sum+(Number(r.parking)||0),0);
+        const records=data.etcEvidence?.records||[];
+        const hold=rows.some(r=>HighwayReview.status(r.highwayReview)==='hold')||draft.highwayHoldCount||draft.pendingEtcCount||
+            records.some(r=>r.fareStatus==='pending'||!EtcJourney.validDecision(r,data.etcEvidence.days?.[r.date]));
+        const etc=hold?'確認待ち'+(records.length?'（'+records.length+'件）':''):
+            records.length?records.length+'件'+(rows.some(r=>r.etcPdfFingerprint)?'・反映あり':'・反映を確認'):
+            rows.some(r=>HighwayReview.status(r.highwayReview)==='excluded')?'対象外':
+            rows.some(r=>Number(r.highwayCount)||ExpenseManager.parseHighway(r.highway))?'金額入力あり':'明細なし';
+        return '距離・駐車場・ETCの保存済み内容：距離 '+(distances.length?distances.map(k=>formatted(k,' km')).join('、'):'未入力')+
+            ' ／ 駐車場 '+formatted(parking,'円')+'・領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+etc;
+    }
+    async function openDay(date){
+        if(!DailyDraft.dateOk(date))throw new Error('作業日を選んでください。');
+        const activeDays=local.filter(d=>!d.dailyTrashed);
+        const exact=activeDays.find(d=>d.workDate===date);
+        let saved=exact?await current(exact):null;
+        if(!saved){
+            for(const d of activeDays.filter(d=>d.overnight&&d.workDate<date&&d.through>=date)){
+                const trip=await current(d);
+                if(trip.rows.some(r=>r.date===date)){saved=trip;break;}
+            }
+        }
+        if(!saved&&local.some(d=>d.dailyTrashed&&d.workDate===date))
+            throw new Error('この日の下書きはゴミ箱にあります。「元に戻す」を押してから開いてください。');
+        if(saved){
+            if(ExpenseManager.activeDraft()?.id!==saved.id&&!await ExpenseManager.loadDraft(saved.id,{inline:true}))return skip();
+        } else if(date!==guideDate||ExpenseManager.activeDraft()){
+            const sameDate=ExpenseManager.getRowsData().filter(r=>r.date);
+            const undatedWithInput=ExpenseManager.getRowsData().some(r=>!r.date&&['parking','distance','measuredDistance','highway','other','ship','train','air','hotel','destCompany','destAddress'].some(k=>r[k]!=null&&r[k]!==''));
+            if((ExpenseManager.activeDraft()||undatedWithInput||sameDate.some(r=>r.date!==date))&&!ExpenseManager.clearAll())return skip();
+            ExpenseManager.getOrCreateDateRow(date);
+        }
+        setGuide(date,saved);WorkflowUI.showExpense('input',{focus:false});
+        el('expenseDayTitle').focus();el('expenseDayTitle').scrollIntoView({block:'center'});
+    }
+    async function dayTask(task){
+        const date=guideDate;if(!date)return;
+        if(task==='list'){
+            showMonth(date);render();WorkflowUI.showExpense('drafts');return;
+        }
+        if(task==='distance'){WorkflowUI.openRouteImport(date);return;}
+        if(task==='parking'){WorkflowUI.openParking(date);return;}
+        if(task==='etc'){
+            EtcWorkflow.selectDay(date);
+            const etc=el('etcSection');etc.open=true;etc.querySelector('summary').focus();etc.scrollIntoView({block:'start'});return;
+        }
+        if(task==='save'){WorkflowUI.jumpExpense('expenseFinishTitle');return;}
+        if(task==='pdf'){
+            const id=ExpenseManager.activeDraft()?.id;
+            const item=local.find(d=>d.id===id&&!d.dailyTrashed);
+            if(!item)throw new Error('この日の入力を保存すると、ここから精算書を確認できます。');
+            ExpensePdf.openSavedPacket(await current(item));
+        }
+    }
+    async function attachParking(){
+        const message=el('parkingReflectStatus'),date=guideDate;
+        const source=el('draftReceiptSource');
+        if(!date||el('parkingFilterDay').value!==date){message.textContent='この精算の作業日 '+date+' を表示してから反映してください。';return;}
+        if(!await ExpenseManager.reflectParkingMonth())return;
+        if(el('parkingFilterDay').value!==date||guideDate!==date)return;
+        source.value=el('draftReceiptCombinedOption').disabled?'current':'combined';
+        ExpenseDraftReceipts.updateHint();
+        WorkflowUI.backFromParking();WorkflowUI.jumpExpense('expenseFinishTitle');
+        reportSave('駐車場代を反映しました。付ける領収書を確認し、この日の下書きを保存してください。');
     }
     function selected(draft) {
         if(!enabled()||!el('dailyDraftEditor'))return;
         el('dailyDraftSaveResult').hidden=true;
         const daily=!!draft?.workDate;
+        setGuide(daily?draft.workDate:'',daily?draft:null);
         el('dailyDraftEditor').hidden=!!draft&&!daily;
         el('dailyDraftCreate').hidden=daily;
         el('draftReceiptCombinedOption').hidden=!daily;
@@ -183,17 +308,26 @@ const DailyDraftUI = (() => {
             box.append(title,node('p',dayLabel+stateHint+supporting+(d.dailyDirty?' ／ 端末に保存・未同期':' ／ Drive同期済み')));
             const actions=node('div','');actions.className='daily-actions';
             const source=scope('local',d.id,'dailyListResult');
-            actions.append(actionControl('開く・修正',async()=>{const workDate=await ExpenseManager.loadDraft(d.id,{inline:true});if(!workDate)return skip();say(workDate+' の下書きを編集欄に読み込みました。');},source),actionControl('保存済みの内容をDriveへ',()=>send(d),source));
+            actions.append(actionControl('この日の精算を進める',()=>openDay(d.workDate),source,'btn btn-primary'));
+            actions.append(actionControl('保存済みの内容をDriveへ',()=>send(d),source));
             if(d.receiptCount)actions.append(actionControl('領収書PDFを見る',async()=>{await ExpenseManager.previewDraftReceipts(d.id,{inline:true});say('領収書PDFを開きました。');},source));
             const detail=node('section','');detail.hidden=true;detail.className='daily-packet-detail';
+            const compare=node('section','');compare.hidden=true;
+            actions.append(actionControl('Driveの版を確認',()=>inspectDrive(d,compare),source));
             actions.append(actionControl('精算書と添付を見る',()=>packetDetail(d,detail),source));
-            if(!d.overnight)actions.append(actionControl('日付を訂正',()=>openCorrection(d),source));
-            actions.append(actionControl('ゴミ箱へ移す',()=>setTrash(d,true),source));
-            box.append(actions,detail);
+            const manage=node('details','');manage.append(node('summary','日付の訂正・削除'));
+            if(!d.overnight)manage.append(actionControl('日付を訂正',()=>openCorrection(d),source));
+            manage.append(actionControl('ゴミ箱へ移す',()=>setTrash(d,true),source));
+            const summary=node('p','');
+            summary.hidden=true;
+            current(d).then(saved=>{
+                summary.textContent=daySummary(saved);summary.hidden=false;
+            }).catch(()=>{});
+            box.append(summary,actions,compare,detail,manage);
             addFeedback(box,source.key);(d.parkingStatus==='ready'?completed:host).append(box);
         }
         const eligible=rows.filter(d=>d.parkingStatus==='ready'&&!d.highwayHoldCount&&!d.overnight);
-        if(!eligible.length)pdfList.append(node('li','この月に出力できる確認済みの日はありません。「下書きの続き」から確認してください。'));
+        if(!eligible.length)pdfList.append(node('li','この月に出力できる確認済みの日はありません。「日別の精算」から確認してください。'));
         for(const d of eligible){
             const item=node('li',''), label=node('label',''), c=document.createElement('input');
             c.type='checkbox';c.value=d.id;c.checked=checked.has(d.id);
@@ -213,8 +347,10 @@ const DailyDraftUI = (() => {
                 addFeedback(b,source.key);cloud.append(b);continue;
             }
             b.append(node('strong',group.date+' ｜ '+(group.head?(group.head.status==='trash'?'ゴミ箱':DailyDraft.statuses[group.head.status]):'複数の更新を検出')));
-            if(group.head)b.append(actionControl(group.head.status==='trash'?'ゴミ箱の状態を端末に取り込む':'この日を端末に取り込む',()=>receive(group),source));
-            else b.append(node('p','両方の更新をDriveに保持しています。自動で置き換えません。'));
+            if(group.head){
+                const compare=node('section','');compare.hidden=true;
+                b.append(actionControl(group.head.status==='trash'?'ゴミ箱の状態を端末に取り込む':'この日を端末に取り込む',()=>receive(group,compare),source),compare);
+            }else b.append(node('p','両方の更新をDriveに保持しています。自動で置き換えません。'));
             addFeedback(b,source.key);cloud.append(b);
         }
         placeNotice();
@@ -371,19 +507,31 @@ const DailyDraftUI = (() => {
         say(draft.workDate+(draft.dailyTrashed?' のゴミ箱への移動をDriveに同期しました。':' の保存済み下書きをDriveに同期しました。')+
             ' 別の端末で、同じGoogleアカウントの「Driveの日別下書きを探す」を押してください。');
     }
-    async function receive(group) {
-        const state=DriveTransfer.state();
-        if(!remoteScope||remoteScope.session!==state.session||remoteScope.email!==state.email||remoteScope.month!==month())
+    async function inspectDrive(item,panel){
+        if(!panel.hidden){panel.hidden=true;return;}
+        const state=await connect();
+        const store=DailyDraftDrive.open(state);
+        const groups=await store.list(item.workDate.slice(0,7));
+        const group=groups.find(g=>g.date===item.workDate);
+        if(!group)throw new Error('この日の下書きはDriveにありません。この端末の内容はそのままです。');
+        if(!['waiting','ready'].includes(group.head?.status))
+            throw new Error('この日のDrive版は通常の下書きではありません。Driveの一覧で状態を確認してください。');
+        await receive(group,panel,{state,showFirst:true});
+    }
+    async function receive(group,panel,{state=DriveTransfer.state(),showFirst=false,reviewed}={}) {
+        if(!showFirst&&!reviewed&&(!remoteScope||remoteScope.session!==state.session||remoteScope.email!==state.email||remoteScope.month!==month()))
             throw new Error('接続先が変わりました。Driveをもう一度確認してください。');
         const store=DailyDraftDrive.open(state), id=DailyDraft.id(group.date);
         const local=await ExpenseDraftStore.get(id);
         accountMatch(local,state);
-        if(local?.dailyBase===group.head.hash&&!local.dailyDirty){say('この版は端末に保存済みです。');return;}
-        if(ExpenseManager.activeDraft()?.id===id)
-            throw new Error('この日は編集中です。必要な変更を保存し、「別の日の入力を始める」で閉じてから取り込んでください。');
+        if(reviewed&&((local?.updatedAt!==reviewed.local?.updatedAt)||(local?.dailyBase!==reviewed.local?.dailyBase)||(local?.dailyDirty!==reviewed.local?.dailyDirty)))
+            throw new Error('端末の下書きが変わりました。もう一度「Driveの版を確認」を開いてください。');
+        if(!showFirst&&!reviewed&&local?.dailyBase===group.head.hash&&!local.dailyDirty){say('この版は端末に保存済みです。');return;}
         say('Driveの下書きを確認中…');
         const data=await store.receive(group.date,group.head.hash);
+        const active=ExpenseManager.activeDraft()?.id===id;
         if(data.draft.dailyPurged){
+            if(active)throw new Error('この日は編集中です。削除の反映は編集を閉じてから行ってください。');
             if(!local||!local.dailyBase)throw new Error('この端末に同期済みの控えはありません。');
             if(local.dailyDirty)throw new Error('この端末の変更を守るため、Driveの削除を自動で反映できません。');
             if(!confirm(group.date+' はDriveで完全削除済みです。この端末の同期済みの控えも完全に削除しますか？'))return skip();
@@ -391,18 +539,27 @@ const DailyDraftUI = (() => {
             await ExpenseDraftStore.remove(id,local,store.check);
             await ExpenseManager.renderDraftList();say(group.date+' の削除をこの端末に反映しました。');return;
         }
-        if(local){
-            const same=await DailyDraft.signature(local)===data.head.content;
-            if(!same&&(local.dailyDirty||!data.versions.has(local.dailyBase)))
-                throw new Error('この日には端末だけの変更があります。Driveの版と両方を残し、上書きはしません。');
+        const content=local?await DailyDraft.signature(local):null;
+        const mode=DailyDraft.pullDisposition(local,content,data.head,data.versions);
+        const comparable=['waiting','ready'].includes(data.head.status);
+        if(mode==='blocked'||(!comparable&&active))
+            throw new Error('端末とDriveの状態が異なります。ゴミ箱の状態で上書きしません。');
+        if(comparable&&panel&&!reviewed&&(mode==='compare'||showFirst||active)){
+            compareView(panel,local,data.draft,()=>receive(group,panel,{state,reviewed:{local}}));
+            say('中身を表示しました。まだ取り込んでいません。');return;
         }
-        if(!confirm(group.date+' のDrive下書きを端末に保存しますか？ 他の日の下書きは変更しません。'))return skip();
-        await ExpenseDraftStore.syncDaily({...data.draft,createdAt:local?.createdAt||Date.now(),
-            dailyBase:data.head.hash,dailyAccount:state.email,dailyDirty:false},local,store.check);
+        if(mode==='compare'&&!reviewed)throw new Error('端末とDriveの内容を先に確認してください。');
+        const keepDeviceCopy=!!local&&!!reviewed&&(content!==data.head.content||!!local.dailyTrashed);
+        const warning=active?' 開いている編集画面は閉じます。まだ保存していない入力を残す場合は、キャンセルしてください。':'';
+        if(!confirm(group.date+' のDrive版をこの端末に取り込みますか？'+(keepDeviceCopy?' 現在の保存済み版は控えに残します。':' 他の日は変更しません。')+warning))return skip();
+        await ExpenseManager.withDailyChange(id,()=>ExpenseDraftStore.syncDaily({...data.draft,createdAt:local?.createdAt||Date.now(),
+            dailyBase:data.head.hash,dailyAccount:state.email,dailyDirty:false},local,store.check,{keepDeviceCopy}));
         await ExpenseManager.renderDraftList();
         if(data.draft.dailyTrashed)el('dailyTrash').open=true;
-        say(group.date+(data.draft.dailyTrashed?' のゴミ箱の状態をこの端末に反映しました。':' を端末に保存しました。「開く・修正」で続けられます。'));
+        origin={fallback:'dailyListResult'};
+        say(group.date+(data.draft.dailyTrashed?' のゴミ箱の状態をこの端末に反映しました。':' を端末に保存しました。領収書は「精算書と添付を見る」で確認できます。'));
     }
+
     async function pdf() {
         const target=month(), ids=[...el('dailyPdfList').querySelectorAll('input:checked')].map(c=>c.value);
         if(!ids.length)throw new Error('月別PDFに含めたい確認済みの日にチェックを付けてください。');
@@ -425,11 +582,51 @@ const DailyDraftUI = (() => {
         else say('月別PDFを作成できませんでした。選んだ日と確認状態を見直してください。',true);
 
     }
+    // The public trial entry contains only synthetic data, stored in the staging database.
+    async function openTrial(){
+        const date='2030-12-21', id=DailyDraft.id(date), name='【試用例】架空の訪問先';
+        const previous=await ExpenseDraftStore.get(id);
+        if(previous&&(previous.destCompany!==name||previous.dailyTrashed))
+            throw new Error('同じ日付の控えがあるため追加していません。「日別の精算」から別の日を選べます。');
+        if(!previous){
+            const c=document.createElement('canvas');c.width=360;c.height=160;
+            const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,360,160);
+            ctx.fillStyle='#162939';ctx.font='bold 22px sans-serif';ctx.fillText('試用例・実際の領収書ではありません',12,44);
+            ctx.font='20px sans-serif';ctx.fillText('架空の駐車場　1,400円',12,85);
+            ctx.fillText('2030-12-21',12,125);
+            const draft=DailyDraft.start({version:2,submitDate:date,createdAt:Date.now(),updatedAt:Date.now(),
+                date,ssName:'試用例',employeeName:'試用担当',destCompany:name,destination:name,
+                rows:[{date,destCompany:name,distance:'139.6',gasCost:'1188',mileageRule:'fractional-v104',parking:'1400',
+                    highway:'',highwayCount:'',highwayReview:{status:'hold',amount:'900',count:'2',reason:'試用例：確定後に確認'}}],
+                parkingReceipts:{pageSize:6,items:[{id:'trial-receipt-1',date,amount:1400,visitCompany:name,imageDataUrl:c.toDataURL('image/png')}]},
+                etcEvidence:null,dailyDirty:true},'waiting');
+            DailyDraft.compact(draft);
+            await ExpenseDraftStore.save(draft,null);
+        }
+        showMonth(date);
+        await ExpenseManager.renderDraftList();
+        AppCore.switchTab('expense');WorkflowUI.showExpense('drafts');
+    }
     function init() {
         if(!enabled()||!el('dailyDraftPanel'))return;
         el('dailyDraftPanel').hidden=false;el('dailyDraftEditor').hidden=false;el('dailyPdfSection').hidden=false;
+        if(new URLSearchParams(location.search).get('trial')==='1'){
+            el('trialExpenseIntro').hidden=false;
+            const launch=el('trialExpenseOpen');
+            launch.onclick=async()=>{
+                launch.disabled=true;el('trialExpenseMessage').textContent='';
+                try{await openTrial();}
+                catch(error){el('trialExpenseMessage').textContent=error.message;}
+                finally{launch.disabled=false;}
+            };
+        }
         el('dailyDraftMonth').value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).slice(0,7);
         el('dailyPdfMonth').value=month();
+        el('dailyWorkDate').value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+        el('dailyWorkOpen').onclick=()=>run(()=>openDay(el('dailyWorkDate').value),{fallback:'dailyListResult'},'この日の精算を開く');
+        for(const b of el('expenseDayGuide').querySelectorAll('[data-day-task]'))b.onclick=()=>{
+            dayTask(b.dataset.dayTask).catch(e=>{el('expenseDayStatus').textContent=e.message;});
+        };
         function selectMonth(value){
             el('dailyDraftMonth').value=value;el('dailyPdfMonth').value=value;
             remote=[];remoteScope=null;closeCorrection();say('');render();
@@ -450,5 +647,5 @@ const DailyDraftUI = (() => {
         if(month()===date.slice(0,7))return;
         el('dailyDraftMonth').value=date.slice(0,7);el('dailyPdfMonth').value=month();remote=[];remoteScope=null;say('');
     }
-    return {enabled,status,overnight,selected,renderLocal,showMonth,reportSave};
+    return {enabled,status,overnight,selected,renderLocal,showMonth,reportSave,attachParking};
 })();

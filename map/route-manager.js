@@ -256,7 +256,7 @@ const RouteManager = (() => {
         return { company: companies.join(' → '), address: areas.join(' → ') };
     }
 
-    async function calcDistance(routeId, selectedDate) {
+    async function calcDistance(routeId, selectedDate, {fromExpense=false} = {}) {
         const routes = DataStorage.getRoutes();
         const route = routes.find(r => r.id === routeId);
         if (!route) { alert('ルートが見つかりません'); return; }
@@ -336,8 +336,9 @@ const RouteManager = (() => {
                 const dest = buildDestinationText(ordered);
                 ExpenseManager.applyRoute(date, result.totalKm, dest);
                 ExpenseManager.syncParking(date);
-                offerMarkDone(ordered, date);
+                if(!fromExpense)offerMarkDone(ordered, date);
                 AppCore.switchTab('expense');
+                if(fromExpense)WorkflowUI.jumpExpense('expenseDetailsTitle');
             }
         } catch (err) {
             loading.style.display = 'none';

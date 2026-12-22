@@ -123,19 +123,28 @@ const MapCore = (() => {
         list.replaceChildren();
         for(const row of rows) {
             const label=document.createElement('label'), check=document.createElement('input'), text=document.createElement('span');
-            check.type='checkbox'; check.value=String(row.id); check.checked=Boolean(SitePins.keepByDefault(c,row));
+            check.type='checkbox'; check.value=String(row.id); check.checked=row.id===c.id;
             text.textContent=[row.managementNo||'機番未登録',row.purpose,row.appoDate?.replace('T',' '),row.unitCount>1 && row.unitCount+'台（同じ行）'].filter(Boolean).join(' · ');
             label.append(check,text); list.append(label);
         }
         document.getElementById('siteCompletionScope').textContent=(c.company||'訪問先')+' · 未完了 '+rows.length+'件'
             +(peers.length!==rows.length?'。別の月の訪問は今回の対象外です。':'');
         document.getElementById('siteCompletionError').textContent='';
+        const apply=document.getElementById('siteCompletionApply');
+        const update=()=>{
+            const count=list.querySelectorAll('input:checked').length;
+            apply.disabled=!count;
+            apply.textContent=count?count+'件を完了にする':'完了にする機体を選ぶ';
+        };
+        list.onchange=update;update();
         d.showModal();
     }
     function confirmCompletion() {
         const d=document.getElementById('siteCompletionDialog');
         if(!d?.open || !completion) return;
-        const keep=[...d.querySelectorAll('#siteCompletionRows input:checked')].map(x=>x.value);
+        const checks=[...d.querySelectorAll('#siteCompletionRows input')];
+        if(!checks.some(x=>x.checked))return;
+        const keep=[...d.querySelectorAll('#siteCompletionRows input:not(:checked)')].map(x=>x.value);
         const r=SitePins.apply(AppStorage,completion.ws,completion.rows,keep);
         if(!r.ok) {
             document.getElementById('siteCompletionError').textContent=r.reason==='stale'?'訪問の内容が変わりました。閉じて開き直してください。':'保存できませんでした。保存状況を確認してください。';

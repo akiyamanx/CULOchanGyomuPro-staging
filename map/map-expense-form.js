@@ -12,8 +12,8 @@ const MapExpenseForm = (() => {
                 + '<label for="mapExpenseDate">利用日</label><input class="exp-input" type="date" id="mapExpenseDate" value="' + date + '" onchange="MapExpenseForm.updateSummary()">'
                 + '<label for="mapExpenseRoute">ルート</label><select class="exp-input" id="mapExpenseRoute" onchange="MapExpenseForm.updateSummary()"></select>'
                 + '<div id="mapExpSummary" role="status"></div>'
-                + '<div class="exp-btn-row"><button class="btn btn-primary" onclick="MapExpenseForm.calcDistance()">① 走行距離を計算</button>'
-                + '<button class="btn btn-save" onclick="MapExpenseForm.reflectToExpense()">② 精算書に反映して確認</button></div>'
+                + '<div class="exp-btn-row"><button class="btn btn-primary" id="mapExpenseCalc" onclick="MapExpenseForm.calcDistance()">走行距離を計算</button>'
+                + '<button class="btn btn-save" id="mapExpenseApply" hidden onclick="MapExpenseForm.reflectToExpense()">計算済みの距離を使う</button></div>'
                 + '</div>';
         }
         updateSummary();
@@ -42,19 +42,38 @@ const MapExpenseForm = (() => {
         select.innerHTML = routes.map(route => '<option value="' + esc(route.id) + '">' + esc(route.name) + '</option>').join('');
         if (routes.some(route => route.id === previous)) select.value = previous;
         const selected = _selection();
+        const calc=document.getElementById('mapExpenseCalc'), apply=document.getElementById('mapExpenseApply');
+        if(calc)calc.disabled=!selected.date||!selected.members.length;
+        if(apply)apply.hidden=true;
         if (!selected.date) { summary.textContent = '利用日を選択してください。'; return; }
         if (!selected.members.length) { summary.textContent = 'この日・ルートの訪問先がありません。マップで訪問先のアポ日時とルートを確認してください。'; return; }
         const result = RouteManager.getDistance(selected.routeId, selected.date);
+        if(apply)apply.hidden=!result;
+        if(calc)calc.textContent=result?'距離を計算し直す':'走行距離を計算';
         summary.innerHTML = '<p>訪問先: ' + selected.members.length + '件<br>'
             + selected.members.map(item => esc(item.company)).join(' → ') + '</p>'
             + '<p>走行距離: ' + (result ? (Number.isFinite(result.totalM) ? result.totalKm.toFixed(1) : result.totalKm) + ' km' : '未計算（計算後に反映できます）') + '</p>'
             + '<p>反映すると、この日の行先・距離を選択中のルートで更新します。</p>';
     }
 
+    function selectDay(date){
+        const dateField=document.getElementById('mapExpenseDate');
+        if(!dateField)return;
+        const target=date.slice(0,7);
+        if(DataStorage.getCurrentWorkspaceId()!==target&&DataStorage.getWorkspaces().some(ws=>ws.id===target)){
+            selectWorkspace(target);init();
+        }
+        document.getElementById('mapExpenseDate').value=date;updateSummary();
+        const available=[...new Set(DataStorage.getCustomers().filter(c=>ExpenseImport.normalizeDate(c.appoDate)===date&&c.routeId).map(c=>c.routeId))];
+        const selector=document.getElementById('mapExpenseRoute');
+        if(available.length===1&&[...selector.options].some(x=>x.value===available[0]))selector.value=available[0];
+        updateSummary();
+    }
+
     function calcDistance() {
         const selected = _selection();
         if (!selected.date || !selected.members.length) { alert('利用日と訪問先のあるルートを選択してください'); return; }
-        return RouteManager.calcDistance(selected.routeId, selected.date);
+        return RouteManager.calcDistance(selected.routeId, selected.date, {fromExpense:true});
     }
 
     async function reflectToExpense() {
@@ -73,13 +92,13 @@ const MapExpenseForm = (() => {
         } catch (error) { alert(error.message); }
     }
 
-    function openExpenseTab() { AppCore.switchTab('expense'); }
+    function openExpenseTab() { AppCore.switchTab('expense'); WorkflowUI.jumpExpense('expenseDetailsTitle'); }
     function resetInitFlag() {
         const container = document.getElementById('tabExpense');
         if (container) container.innerHTML = '';
     }
     function setDestination() {} // 旧呼び出しとの互換
-    return { init, updateSummary, calcDistance, reflectToExpense, openExpenseTab, resetInitFlag, setDestination };
+    return { init, selectDay, updateSummary, calcDistance, reflectToExpense, openExpenseTab, resetInitFlag, setDestination };
 })();
 
 

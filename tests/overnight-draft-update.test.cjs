@@ -10,7 +10,7 @@ function setup() {
    document:{getElementById:()=>undefined,querySelectorAll:()=>rows},
    DailyDraft,ExpenseImport,DailyDraftUI:{enabled:()=>true,overnight:()=>true,status:()=> 'waiting',reportSave:message=>feedback.push(message),selected:()=>{},showMonth:()=>{}},
    ExpenseDraftReceipts:{capture:async()=>({items:[],pageSize:6}),load:()=>{}},
-   ExpenseDraftStore:{save:async draft=>records.set(draft.id,draft)},
+   ExpenseDraftStore:{get:async id=>records.get(id),save:async draft=>records.set(draft.id,draft)},
    confirm:()=>true,alert:()=>{}
  });
  vm.runInContext(fs.readFileSync(require.resolve('../expense/expense-manager.js'),'utf8'),ctx);
@@ -33,4 +33,12 @@ test('update saved two-day trip in place; subsequent date edit stays forbidden',
  a.equal(await manager.saveDraft(),undefined);
  a.match(feedback.at(-1),/保存済みの出張の作業日は変更できません/);
  a.equal(records.get(id),d);
+});
+test('saving the same content does not mark a synced day as changed',async()=>{
+ const {manager,records,feedback}=setup();
+ const id=await manager.saveDraft({daily:true});
+ const previous=records.get(id);
+ records.set(id,{...previous,dailyDirty:false,dailyBase:'base'});
+ a.equal(await manager.saveDraft(),id,feedback.at(-1));
+ a.equal(records.get(id).dailyDirty,false);
 });

@@ -666,8 +666,8 @@ const ExpenseManager = (() => {
         if (_parkingBusy) return;
         const period = parkingPeriod(), status = document.getElementById('parkingReflectStatus');
         if (!period || !status) return;
-        if (_activeDraft?.workDate && period!==_activeDraft.workDate) {
-            status.textContent='日別下書き '+_activeDraft.workDate+' を編集中です。「利用日で絞る」で同じ日を選んでください。';
+        if(_activeDraft?.workDate && !_activeDraft.rows.some(row=>row.date===period)) {
+            status.textContent='日別下書きを編集中です。下書きに含まれる利用日を選んでください。';
             return;
         }
         _parkingBusy = true;
@@ -683,12 +683,14 @@ const ExpenseManager = (() => {
             const result = syncParking(period);
             lastParkingReflection = {period, dates:result.dates};
             status.textContent = '精算書に反映しました。' + parkingSummary(period, result)
-                + (_activeDraft?.workDate ? ' 他の端末で追加済みの駐車場代も保持しています。日別下書きを更新してください。' : '');
+                + (_activeDraft?.workDate ? ' 保存済みの駐車場代も保持しています。日別下書きを更新してください。' : '');
+            return true;
         } catch (error) { status.textContent = '反映できませんでした。' + error.message; }
         finally { _parkingBusy = false; previewParkingReflection(); }
     }
 
     function validateRoute(date, options = {}) {
+        if(_activeDraft?.workDate && !_activeDraft.rows.some(row=>row.date===date))throw new Error('別の日の下書きを編集中です。日別の一覧から '+date+' を開いてください。');
         if (!options.fromEtc && typeof EtcWorkflow !== 'undefined' && EtcWorkflow.isManaged(date))
             throw new Error('この日はETC・寄り道の訪問順を確認中です。「ETC PDF・寄り道」の区間距離を確認して、そこから精算書へ反映してください。');
         _assertUniqueDates([date]);
@@ -727,6 +729,7 @@ const ExpenseManager = (() => {
     }
 
     function applyEtcDay(day, totals, km, fingerprint) {
+        validateRoute(day.date,{fromEtc:true});
         const existing = Array.from(document.querySelectorAll('#expenseRows .exp-row')).find(row => _rowDate(row) === day.date);
         if (existing && (_parseHighway(existing.querySelector('.exp-highway').value) || Number(existing.querySelector('.exp-distance').value)) &&
             !confirm(day.date + ' の高速代と距離を、今回確認した高速代 ' + totals.amount.toLocaleString() + '円・' + km + 'km（ルート計算）へ置き換えます。同日のCSV・手入力の高速代と参考距離が対象です。実測距離を入力済みの場合は変更しません。よろしいですか？')) return false;
@@ -793,7 +796,12 @@ const ExpenseManager = (() => {
                     ExpensePdf.checkedPacketRows(draft);
                     if(!confirm(draft.workDate+' の距離・ETC・駐車場代（駐車なしを含む）を確認済みにして保存しますか？')){DailyDraftUI.reportSave('キャンセルしました。入力はそのままです。');return;}
                 }
-                draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',dailyDirty:true,dailyCorrectedFrom:previous?.dailyCorrectedFrom};
+                const saved=previous?.workDate ? await ExpenseDraftStore.get(previous.id) : null;
+                const unchanged=saved?.updatedAt===previous?.updatedAt&&!!saved&&!saved.dailyTrashed&&
+                    await DailyDraft.signature(saved)===await DailyDraft.signature(draft);
+                draft={...draft,dailyBase:previous?.dailyBase||'',dailyAccount:previous?.dailyAccount||'',
+                    dailyDirty:!unchanged||saved.dailyDirty,dailyCorrectedFrom:previous?.dailyCorrectedFrom,
+                    ...(saved?.dailyDeviceCopies?{dailyDeviceCopies:saved.dailyDeviceCopies}:{})};
             }
             await ExpenseDraftStore.save(draft, previous);
             if(draft.workDate && typeof EtcWorkflow!=='undefined')EtcWorkflow.load(draft.etcEvidence);
@@ -802,7 +810,7 @@ const ExpenseManager = (() => {
             ExpenseDraftReceipts.load(parkingReceipts);
             if(draft.workDate)DailyDraftUI.showMonth(draft.workDate);
             await renderDraftList();
-            if (daily) DailyDraftUI.reportSave(draft.workDate+' の下書きをこの端末に保存しました。別の端末にも反映するには、「下書きの続き」で「保存済みの内容をDriveへ」を押してください。');
+            if (daily) DailyDraftUI.reportSave(draft.workDate+' の下書きをこの端末に保存しました。別の端末にも反映するには、「日別の精算」で「保存済みの内容をDriveへ」を押してください。');
             else alert('✅ 精算書と領収書 ' + parkingReceipts.items.length + '枚' + (etcEvidence?.records?.length ? '・ETC ' + etcEvidence.records.length + '件' : '') + (previous ? 'で、この下書きを更新しました。' : 'を下書きに保存しました。'));
             return draft.id;
         } catch(error) {
@@ -861,7 +869,7 @@ const ExpenseManager = (() => {
         try {
         const draft = await ExpenseDraftStore.get(id);
         if (!draft || draft.dailyTrashed) throw new Error('下書きが見つからないか、ゴミ箱にあります。通常一覧とゴミ箱を確認してください。');
-        if (!confirm('現在の入力を破棄して下書きを読み込みますか？')) return;
+        if (!confirm('別の下書きを開きます。保存していない入力は消えます。続けますか？')) return;
         if (typeof EtcWorkflow !== 'undefined') await EtcWorkflow.beforeLoad();
         if(typeof WorkflowUI!=='undefined')WorkflowUI.showExpense?.('input',{focus:false});
         selectDraftForEditing(null);

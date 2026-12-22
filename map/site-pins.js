@@ -1,7 +1,11 @@
 // 地図だけを現場単位にまとめる。訪問・機番・ルートのレコードは統合しない。
 const SitePins = (() => {
     const norm = v => typeof v === 'string' ? v.normalize('NFKC').toUpperCase().replace(/[\s\u3000]+/g,'') : '';
-    const baseAddress = v => norm(v).replace(/(?:,|、)?(?:地下|B)?\d{1,3}(?:F|階)(?:受付|設置)?(?:[/、・]?(?:地下|B)?\d{1,3}(?:F|階)(?:受付|設置)?)*$/u,'');
+    // 番地・棟名は残す。中央は「17階中央」など、階に直接付く場合だけ除く。
+    // 空白を先に消すと「タワーB 17階」のBを地下の接頭辞と誤認する。
+    const floor = '(?:(?:地下|(?<!\\S)B)\\s*)?\\d{1,3}\\s*(?:F|階)\\s*(?:受付|設置|中央)?';
+    const floorTail = new RegExp('(?:,|、)?\\s*'+floor+'(?:\\s*[/、・]?\\s*'+floor+')*\\s*$','u');
+    const baseAddress = v => norm(typeof v === 'string' ? v.normalize('NFKC').toUpperCase().replace(floorTail,'') : '');
     function key(c) {
         const company = norm(typeof c?.company === 'string' ? c.company.replace(/[①-⑳㉑-㉟㊱-㊿]\s*$/u,'') : '').replace(/\(株\)/g,'株式会社').replace(/\(有\)/g,'有限会社');
         const address = baseAddress(c?.address);

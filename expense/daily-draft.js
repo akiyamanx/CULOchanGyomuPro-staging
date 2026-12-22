@@ -137,6 +137,13 @@ const DailyDraft = (() => {
         need(p.schema===1&&p.base===meta.base&&p.content===meta.content&&p.draft?.workDate===meta.date&&driveStatus(p.draft)===meta.status&&await signature(p.draft)===meta.content,'共有された下書きの情報が一致しません。');
         return compact(p.draft);
     }
+    function pullDisposition(local, content, head, versions) {
+        if(!local)return 'normal';
+        if(content===head.content&&driveStatus(local)===head.status)return 'normal';
+        const base=versions.get(local.dailyBase);
+        if(base && (!local.dailyDirty || (content===base.content&&driveStatus(local)===base.status)))return 'normal';
+        return ['waiting','ready'].includes(head.status)&&!local.dailyTrashed?'compare':'blocked';
+    }
     function groups(files) {
         const days=new Map();
         for(const f of files){
@@ -162,6 +169,6 @@ const DailyDraft = (() => {
             return {date,head:valid&&seen.size===entries.length?heads[0]:null,heads,versions,chain};
         });
     }
-    return {max,statuses,dateOk,workDates,id,accountOk,start,compact,signature,encode,decode,groups,correct,purgeMarker};
+    return {max,statuses,dateOk,workDates,id,accountOk,start,compact,signature,encode,decode,pullDisposition,groups,correct,purgeMarker};
 })();
 if(typeof module!=='undefined')module.exports=DailyDraft;

@@ -21,8 +21,9 @@ const WorkflowUI = (() => {
         return true;
     }
 
-    function openRouteImport() {
+    function openRouteImport(date) {
         AppCore.switchTab('expense');
+        if(date)MapExpenseForm.selectDay(date);
         const section = document.getElementById('routeImport');
         section.open = true;
         section.scrollIntoView({ block: 'start' });
@@ -37,8 +38,10 @@ const WorkflowUI = (() => {
         heading.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
 
-    function openParking() {
-        const date=typeof ExpenseManager==='undefined' ? '' : ExpenseManager.activeDraft?.()?.workDate;
+    function openParking(date) {
+        const dayAttach=document.getElementById('parkingDayAttach');
+        if(dayAttach)dayAttach.hidden=!date;
+        date ||= typeof ExpenseManager==='undefined' ? '' : ExpenseManager.activeDraft?.()?.workDate;
         if(date){
             document.getElementById('parkingFilterMonth').value=date.slice(0,7);
             document.getElementById('parkingFilterDay').value=date;
@@ -51,6 +54,11 @@ const WorkflowUI = (() => {
             parkingRequested = false;
         }
         document.getElementById('parkingTitle').scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+
+    function backFromParking(){
+        AppCore.switchTab('expense');
+        if(!document.getElementById('expenseDayGuide')?.hidden)document.getElementById('expenseDayTitle')?.focus();
     }
 
     function labelControls() {
@@ -133,6 +141,13 @@ const WorkflowUI = (() => {
             if (heading) heading.focus({ preventScroll: true });
             window.scrollTo({ top: 0, behavior: 'instant' });
         });
+        document.getElementById('requestMail')?.addEventListener('click',()=>{
+            document.getElementById('requestEntry').open=false;
+            document.getElementById('mailBoxBtn').click();
+        });
+        document.getElementById('fileInput')?.addEventListener('change',()=>{
+            const entry=document.getElementById('requestEntry');if(entry)entry.open=false;
+        });
         document.getElementById('customerList').addEventListener('click', event => {
             const button = event.target.closest('[data-customer-id]');
             if (button) MapCore.focusMarker(button.dataset.customerId);
@@ -141,5 +156,5 @@ const WorkflowUI = (() => {
             .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     }
 
-    return { init, openRouteImport, openParking, jumpExpense, showExpense };
+    return { init, openRouteImport, openParking, backFromParking, jumpExpense, showExpense };
 })();

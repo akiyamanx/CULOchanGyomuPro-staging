@@ -296,5 +296,11 @@ const EtcWorkflow = (() => {
         const items=total.accepted.map(r=>({...r,captionLines:['日付：'+r.date+' '+r.time,'区間：'+(r.legId==='shared'?'共通区間':d.legs.find(l=>l.id===r.legId).label),'訪問先：'+r.visitCompany,'目的：'+r.machineName+'・'+r.purpose,...(r.claimAmount!==r.amount?['本部提出額：'+r.claimAmount+'円（証明書 '+r.amount+'円）']:[]),...(r.note?['メモ：'+r.note]:[])]}));
         await ParkingPdf.generate({items,pageSize:Number(el('etcPageSize').value),title:'高速道路利用明細',sourceLabel:'ETC・本部提出分'});
     }
-    return {init,captureForDraft,markDraftSaved,beforeLoad,settled,load,leaveDraft,isManaged,assertSynced,checkDraftRows,preview};
+    function selectDay(date){
+        if(!ready||busy)throw new Error('ETCの読み込みが終わってから、もう一度お試しください。');
+        const value=ExpenseImport.normalizeDate(date);
+        if(!value)throw new Error('作業日を確認してください。');
+        state.selectedDate=value;render();
+    }
+    return {init,selectDay,captureForDraft,markDraftSaved,beforeLoad,settled,load,leaveDraft,isManaged,assertSynced,checkDraftRows,preview};
 })();

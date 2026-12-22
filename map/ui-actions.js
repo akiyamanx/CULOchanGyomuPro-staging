@@ -520,15 +520,16 @@ function showGcalConfirm(company, address, appoDate, contact, purpose, note, app
 
     btnArea.innerHTML =
         '<div style="text-align:center;width:100%;">'
-        + '<p style="margin:0 0 8px;font-size:14px;">✅ 保存しました</p>'
+        + '<p style="margin:0 0 8px;font-size:14px;">✓ 業務プロに保存済み</p>'
         + '<p style="margin:0 0 12px;font-size:13px;color:#888;">'
         + ExpenseImport.escapeHtml(company) + ' ' + dateStr + (appoEndDate ? ' 〜 ' + ExpenseImport.escapeHtml(appoEndDate.replace('T',' ')) : '') + '</p>'
+        + '<p>Google側ではまだ保存されていません。追加する場合は次の画面で「保存」を押してください。</p>'
         + '<a href="' + url + '" target="_blank" rel="noopener" '
         + 'class="gcal-add-btn" '
         + 'onclick="setTimeout(function(){restoreEditButtons();hideEditModal();},300)">'
-        + '📅 Googleカレンダーに追加</a>'
+        + 'Googleカレンダーの追加画面を開く</a>'
         + '<button class="modal-cancel" style="margin-top:8px;width:100%;" '
-        + 'onclick="restoreEditButtons();hideEditModal()">閉じる</button>'
+        + 'onclick="restoreEditButtons();hideEditModal()">Googleには追加せず閉じる</button>'
         + '</div>';
 }
 

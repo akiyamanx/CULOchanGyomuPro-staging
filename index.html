@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="shared/app-profile.js?v=20261029-1"></script>
+    <script src="shared/app-profile.js?v=137"></script>
     <script src="shared/app-storage.js?v=20261030-4"></script>
     <link rel="stylesheet" href="opening.css?v=20261207-1">
     <script src="opening-scene.js?v=20261207-1"></script>
@@ -30,7 +30,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-    <link rel="stylesheet" href="styles/workflow.css?v=20261204-series-1">
+    <link rel="stylesheet" href="styles/workflow.css?v=137">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
     <link rel="stylesheet" href="styles/settings.css?v=20261207-1">
     <link rel="stylesheet" href="styles/request-import.css">
@@ -74,6 +74,11 @@
         <button class="settings-btn" onclick="AppCore.openSettings()" aria-label="アプリの設定">⚙ <span>設定</span></button>
     </header>
     <div class="mailbox-banner" id="mailBoxBanner" role="status" hidden><span class="mailbox-banner-text"></span><button type="button" class="btn btn-secondary" id="mailBoxBannerOpen">メールBOXを開く</button></div>
+    <div class="trial-expense-intro" id="trialExpenseIntro" hidden>
+        <button type="button" class="btn btn-primary" id="trialExpenseOpen">架空の精算例を開く</button>
+        <p>Googleへの接続は不要です。本番の記録は読み込みません。</p>
+        <p id="trialExpenseMessage" role="status"></p>
+    </div>
     <nav class="tab-nav" aria-label="仕事の流れ">
         <p class="nav-caption">WORK FLOW <span>仕事の流れ</span></p>
         <button class="tab-btn active" data-tab="map" aria-current="page" aria-controls="tab-map" onclick="AppCore.switchTab('map')"><span class="tab-icon">01</span><span class="nav-copy"><span class="tab-label">訪問・ルート</span><span class="nav-hint">予定と回る順番を整える</span></span></button>
@@ -187,8 +192,9 @@
                 <p id="parkingReflectPreview" class="parking-caption"></p>
                 <div class="parking-btn-row"><button id="parkingReflectButton" type="button" class="btn btn-save" onclick="ExpenseManager.reflectParkingMonth()">表示中の期間の駐車場代を反映</button></div>
                 <p id="parkingReflectStatus" class="parking-caption" role="status" aria-live="polite"></p>
+                <div id="parkingDayAttach" class="parking-actions" hidden><button class="btn btn-primary" type="button" onclick="DailyDraftUI.attachParking()">金額を反映し、選んだ領収書も付ける</button></div>
                     <div id="parkingReflectJump" hidden><button class="btn btn-primary" type="button" onclick="ExpenseManager.showReflectedParking()">反映した精算明細を見る</button></div>
-                    <button class="btn btn-secondary parking-task-back" type="button" onclick="AppCore.switchTab('expense')">精算・PDFの全体へ戻る</button>
+                    <button class="btn btn-secondary parking-task-back" type="button" onclick="WorkflowUI.backFromParking()">精算へ戻る</button>
                 </section>
                 <details><summary>駐車場記録の管理</summary><button class="btn btn-danger-quiet" onclick="ParkingManager.clearAll()">すべての駐車場記録を削除</button></details>
             <dialog id="parkingCompanyDialog" class="parking-dialog" aria-labelledby="parkingCompanyTitle">
@@ -214,11 +220,21 @@
             <div class="screen-heading"><div><p class="eyebrow">STEP 02 · 経費の記録と精算</p><h2 id="expenseTitle" tabindex="-1">交通費を精算する</h2><p>駐車場の領収書やETCを取り込み、合計を確認してPDFにします。</p></div></div>
             <nav class="expense-section-nav expense-mode-nav" aria-label="精算・PDFで行う作業">
                 <button type="button" id="expenseSelectInput" aria-pressed="true" aria-controls="expenseInputPane" onclick="WorkflowUI.showExpense('input')"><b aria-hidden="true">1</b> 経費を入力</button>
-                <button type="button" id="expenseSelectDrafts" aria-pressed="false" aria-controls="expenseDraftsPane" onclick="WorkflowUI.showExpense('drafts')"><b aria-hidden="true">2</b> 下書きの続き</button>
+                <button type="button" id="expenseSelectDrafts" aria-pressed="false" aria-controls="expenseDraftsPane" onclick="WorkflowUI.showExpense('drafts')"><b aria-hidden="true">2</b> 日別の精算</button>
                 <button type="button" id="expenseSelectPdf" aria-pressed="false" aria-controls="expensePdfPane" onclick="WorkflowUI.showExpense('pdf')"><b aria-hidden="true">3</b> PDFを作る</button>
             </nav>
             <section id="expenseInputPane" class="expense-mode" aria-labelledby="expenseInputHeading">
             <header class="expense-mode-head"><h3 id="expenseInputHeading" tabindex="-1">経費を入力</h3><p>領収書やETCを取り込み、日別の明細を確認して保存します。</p>
+            <section id="expenseDayGuide" class="panel-card day-guide" aria-labelledby="expenseDayTitle" hidden>
+                <h4 id="expenseDayTitle" tabindex="-1"></h4>
+                <p id="expenseDayStatus" role="status"></p>
+                <div class="daily-actions"><button type="button" class="btn btn-secondary" data-day-task="distance">走行距離</button>
+                    <button type="button" class="btn btn-secondary" data-day-task="parking">駐車場・領収書</button>
+                    <button type="button" class="btn btn-secondary" data-day-task="etc">ETC</button>
+                    <button type="button" class="btn btn-secondary" data-day-task="pdf">保存済みの精算書を見る</button>
+                    <button type="button" class="btn btn-primary" data-day-task="save">この日の保存へ</button>
+                    <button type="button" class="btn btn-secondary" data-day-task="list">日別の一覧へ戻る</button></div>
+            </section>
             <div class="daily-actions"><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseDetailsTitle')">明細の入力へ</button><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseFinishTitle')">下書きの保存へ</button></div></header>
             <div class="expense-layout"><div class="expense-work">
             <section class="expense-imports" aria-labelledby="importTitle">
@@ -280,9 +296,11 @@
             </aside></div>
             </section>
             <section id="expenseDraftsPane" class="expense-mode" aria-labelledby="expenseDraftsHeading" hidden>
-                <header class="expense-mode-head"><h3 id="expenseDraftsHeading" tabindex="-1">下書きの続き</h3><p>作業日を選び、保存済みの明細を開いて続きを入力します。</p></header>
+                <header class="expense-mode-head"><h3 id="expenseDraftsHeading" tabindex="-1">日別の精算</h3><p>作業日を選び、保存済みの明細を開いて続きを入力します。</p></header>
                 <section class="panel-card" id="dailyDraftPanel" aria-labelledby="dailyDraftTitle" hidden>
-                    <h3 class="card-title" id="dailyDraftTitle">日別の精算下書き</h3>
+                    <h3 class="card-title" id="dailyDraftTitle">作業日から精算を始める</h3>
+                    <div class="daily-actions daily-day-entry"><label>作業日 <input type="date" class="exp-input" id="dailyWorkDate"></label>
+                        <button type="button" id="dailyWorkOpen" class="btn btn-primary">この日の精算を開く</button></div>
                     <p class="section-desc">距離とETCを先に保存し、あとから駐車場代・領収書を追加できます。</p>
                     <fieldset id="dailyDraftCommands">
                         <legend class="sr-only">日別下書きの操作</legend>
@@ -353,7 +371,12 @@
                 <span class="workspace-label">対象月</span><button class="compact-ws-btn" id="compactWsBtn" onclick="showWorkspaceMenu()" aria-label="対象月を切り替える">--</button>
                 <div class="compact-count" id="compactCount" role="status">0件</div>
                 <button type="button" class="btn btn-secondary compact-action" id="dp400OriginalBtn">原本を見る</button>
-                <label class="btn btn-secondary file-control compact-action">Excel・依頼書を取り込む<input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.pdf" multiple class="file-input"></label>
+                <details class="request-entry" id="requestEntry"><summary class="btn btn-primary">依頼を取り込む</summary>
+                    <div class="request-entry-options">
+                        <button type="button" class="btn btn-secondary" id="requestMail">メールから依頼を取り込む</button>
+                        <label class="btn btn-secondary file-control">ファイルから依頼を取り込む<input aria-label="ファイルから依頼を取り込む" type="file" id="fileInput" accept=".csv,.xlsx,.xls,.pdf" multiple class="file-input"></label>
+                    </div>
+                </details>
                 <button class="compact-toggle-btn" id="compactToggleBtn" onclick="toggleMapToolbar()" aria-expanded="false" aria-controls="mapToolbarDropdown">その他 ⋯</button>
             </div>
             <section class="request-import" id="requestImportPanel" hidden aria-labelledby="requestImportTitle">
@@ -473,7 +496,7 @@
                     <p class="visit-help">G：Googleの予定 ／ 訪：アプリの訪問予定。日付を押すと開始日に入ります。</p></details>
                     <h4>Googleカレンダーの予定</h4><div id="googleVisitAgenda" aria-live="polite"></div>
                     <details class="visit-local-agenda" open><summary id="visitAgendaTitle">このアプリに保存した訪問予定</summary><div id="visitAgenda" aria-live="polite"></div></details>
-                    <p class="visit-help">表示は日本時間。Googleの予定は閲覧のみです。変更後は「更新」。訪問予定の保存とGoogleへの追加は別々に行います。</p>
+                    <p class="visit-help">表示は日本時間。Googleの予定はここでは閲覧だけです。業務プロで保存してもGoogle側には反映されません。追加する場合は、保存後に「Googleカレンダーの追加画面を開く」を選び、Google側で保存してください。</p>
                 </section></div>
                 <p id="visitEditError" role="alert" tabindex="-1"></p><div class="modal-buttons"><button class="modal-cancel" onclick="hideEditModal()">キャンセル</button><button class="modal-delete" onclick="deleteLocation()">削除</button><button class="modal-submit" onclick="saveEdit()">予定・備考を保存</button></div>
             </div></div>
@@ -575,10 +598,10 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=20261216-expense-packet-1"></script>
+    <script src="expense/expense-draft-store.js?v=137"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=20261218-distance-parity-1"></script>
+    <script src="expense/expense-manager.js?v=137"></script>
     <script src="expense/expense-pdf.js?v=20261218-distance-parity-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -600,10 +623,10 @@
     <dialog id="siteCompletionDialog" class="equipment-history-dialog site-completion" aria-labelledby="siteCompletionTitle">
         <header><h2 id="siteCompletionTitle">作業完了を記録</h2><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">閉じる</button></header>
         <p id="siteCompletionScope"></p>
-        <p><strong>作業できなかった機体だけにチェックしてください。</strong> チェックした機体は未完了のまま残ります。</p>
+        <p><strong>作業が終わった機体を選んでください。</strong> 選んでいない機体は未完了のままです。</p>
         <div id="siteCompletionRows"></div>
         <p id="siteCompletionError" role="alert"></p>
-        <button type="button" class="btn btn-primary" onclick="MapCore.confirmCompletion()">チェックしていない機体を完了</button>
+        <button type="button" class="btn btn-primary" id="siteCompletionApply" onclick="MapCore.confirmCompletion()">選んだ機体を完了にする</button>
     </dialog>
     <dialog id="equipmentHistoryDialog" class="equipment-history-dialog" aria-labelledby="equipmentHistoryTitle">
         <header><h2 id="equipmentHistoryTitle">機番の履歴</h2><button class="btn btn-secondary" type="button" id="equipmentHistoryClose">閉じる</button></header>
@@ -631,8 +654,8 @@
     <script src="map/geocode-guard.js?v=20261104-3"></script>
     <script src="map/route-pin-style.js?v=20261122-route-pins-2"></script>
     <script src="map/today-visits.js?v=20261123-next-2"></script>
-    <script src="map/site-pins.js?v=20261123-sites-1"></script>
-    <script src="map/map-core.js?v=20261123-sites-1"></script>
+    <script src="map/site-pins.js?v=137"></script>
+    <script src="map/map-core.js?v=137"></script>
     <script src="map/google-calendar-data.js?v=20261019-13"></script>
     <script src="map/google-visit-calendar.js?v=20261019-14"></script>
     <script src="map/equipment-history.js?v=20261123-next-2"></script>
@@ -641,14 +664,14 @@
     <script src="map/map-workspace.js?v=20261019-11"></script>
     <script src="map/route-list-pdf.js"></script>
     <script src="map/result-map.js?v=20261105-3"></script>
-    <script src="map/route-manager.js?v=20261218-distance-parity-1"></script>
-    <script src="map/map-expense-form.js?v=20261218-distance-parity-1"></script>
+    <script src="map/route-manager.js?v=137"></script>
+    <script src="map/map-expense-form.js?v=137"></script>
     <script src="map/route-order.js?v=20261104-1"></script>
     <script src="map/ic-kanto.js?v=20261104-1"></script>
     <script src="map/highway-segments.js?v=20261105-2"></script>
     <script src="map/segment-dialog.js?v=20261105-1"></script>
     <script src="map/distance-calc.js?v=20261218-distance-parity-1"></script>
-    <script src="map/ui-actions.js?v=20261123-next-2"></script>
+    <script src="map/ui-actions.js?v=137"></script>
     <script src="map/gcal-panel.js?v=20261019-13"></script>
     <script src="expense/parking-matcher.js?v=20261014-4"></script>
     <script src="expense/etc-document.js?v=20261019-7"></script>
@@ -658,8 +681,11 @@
     <script src="expense/etc-view.js?v=20261218-distance-parity-1"></script>
     <script src="expense/etc-proof-drive.js?v=20261201-etc-proof-1"></script>
     <script src="expense/etc-proof-sync.js?v=20261201-etc-proof-1"></script>
-    <script src="expense/etc-workflow.js?v=20261218-distance-parity-1"></script>
-    <script src="shared/workflow-ui.js?v=20261203-expense-views-1"></script>
+    <script src="expense/etc-workflow.js?v=137"></script>
+    <script src="expense/daily-draft.js?v=137"></script>
+    <script src="expense/daily-draft-drive.js?v=137"></script>
+    <script src="expense/daily-draft-ui.js?v=137"></script>
+    <script src="shared/workflow-ui.js?v=137"></script>
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>
     <script src="shared/drive-graph.js?v=20261019-15"></script>
@@ -667,9 +693,9 @@
     <script src="expense/receipt-photo-sync.js?v=20261218-distance-parity-1"></script>
     <script src="expense/receipt-photo-drive.js?v=20261201-photo-sync-1"></script>
     <script src="expense/receipt-photo-sync-ui.js?v=20261201-photo-sync-1"></script>
-    <script src="expense/daily-draft.js?v=20261218-distance-parity-1"></script>
-    <script src="expense/daily-draft-drive.js?v=20261202-daily-trash-1"></script>
-    <script src="expense/daily-draft-ui.js?v=20261222-drive-connect-1"></script>
+
+
+
     <script src="shared/transfer-ui.js?v=20261122-safety-1"></script>
     <script src="map/data-sync-ui.js?v=20261123-sites-1"></script>
     <script>
