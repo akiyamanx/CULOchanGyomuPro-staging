@@ -335,3 +335,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .trial-expense-intro { padding: .75rem clamp(.75rem,3vw,2rem); background: #fff6da; }
 .trial-expense-intro p { margin: .3rem 0 0; }
 .trial-expense-intro p:empty { display:none; }
+
+.day-steps { counter-reset: day-step; display:grid; gap:.6rem; list-style:none; padding:0; margin:.8rem 0; }
+.day-steps > li { counter-increment:day-step; display:grid; grid-template-columns:1.7rem minmax(0,1fr) auto; align-items:center; gap:.55rem; padding:.6rem; border:1px solid var(--border,#cbd8e3); border-radius:.55rem; }
+.day-steps > li::before { content:counter(day-step); align-self:start; text-align:center; font-weight:700; border-radius:1rem; background:#e5eff6; color:#16324a; }
+.day-steps p { margin:.2rem 0 0; font-size:.9rem; }
+.day-steps .day-step-next { border-color:#316884; background:#edf6fc; }
+.day-steps .day-step-next strong::after { content:'　次にすること'; font-size:.78rem; color:#164d69; }
+@media (max-width:600px) {
+    .day-steps > li { grid-template-columns:1.7rem minmax(0,1fr); }
+    .day-steps > li > button { grid-column:2; justify-self:start; min-height:44px; white-space:normal; }
+}
+/* Once a day is open, show its ordered actions instead of duplicate shortcuts. */
+.day-guide:not([hidden]) + .daily-actions { display:none; }

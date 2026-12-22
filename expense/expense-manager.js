@@ -247,7 +247,7 @@ const ExpenseManager = (() => {
         const saved = _draftHolds.filter(d=>d.id!==_activeDraft?.id && d.highwayHoldCount);
         const count = current.length + saved.reduce((n,d)=>n+d.highwayHoldCount,0);
         panel.hidden = count === 0;
-        document.getElementById('expHighwayHoldCount').textContent = '確認待ち（' + count + '件）';
+        document.getElementById('expHighwayHoldCount').textContent = '高速代の確認待ち（' + count + '件）';
         list.replaceChildren();
         const append = (label,action)=>{
             const b=document.createElement('button');
@@ -292,6 +292,7 @@ const ExpenseManager = (() => {
         if (pdfTotal) pdfTotal.textContent = '¥' + grandTotal.toLocaleString();
         renderHighwayHolds();
         if (typeof ExpenseDraftReceipts !== 'undefined') ExpenseDraftReceipts.updateHint?.();
+        if (typeof DailyDraftUI !== 'undefined') DailyDraftUI.updateSteps?.();
     }
 
     // ==========================================

@@ -6,7 +6,7 @@ const DailyDraftUI = (() => {
     const month=()=>el('dailyDraftMonth').value;
     let local=[], remote=[], remoteScope=null, busy=false, correcting=null;
     const trashSyncLabel='ゴミ箱への移動をDriveに反映';
-    let origin=null, notice=null, guideDate='';
+    let origin=null, notice=null, guideDate='', guideSnapshot=null, guideBaseline=null;
     const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
     function placeNotice(){
         const panel=el('expenseOverview'), status=el('dailyDraftStatus');
@@ -163,13 +163,65 @@ const DailyDraftUI = (() => {
     }
     function setGuide(date,draft){
         guideDate=date;
+        guideSnapshot=draft?{
+            parkingStatus:draft.parkingStatus,
+            receipts:(draft.parkingReceipts?.items||[]).filter(item=>item.date===date).length,
+            evidence:(draft.etcEvidence?.records||[]).filter(item=>item.date===date),
+            etcDay:draft.etcEvidence?.days?.[date]
+        }:null;
+        if(!draft)guideBaseline=null;
+        else if(!guideBaseline||guideBaseline.key!==draft.id+':'+draft.updatedAt){
+            guideBaseline={key:draft.id+':'+draft.updatedAt,form:formMark()};
+        }
         const guide=el('expenseDayGuide');
         if(!guide)return;
         guide.hidden=!date;
         if(!date)return;
         el('expenseDayTitle').textContent=date+' の精算';
-        el('expenseDayStatus').textContent=draft?daySummary(draft):'新しい入力 · まだこの端末に保存していません。';
-        guide.querySelector('[data-day-task="pdf"]').disabled=!draft;
+        el('expenseDayStatus').textContent=draft?'保存済みの下書きあり':'新しい入力 · まだこの端末に保存していません。';
+        updateSteps();
+    }
+    function formMark(){
+        return JSON.stringify([ExpenseManager.getHeaderData(),ExpenseManager.getRowsData()]);
+    }
+    function updateSteps(){
+        const guide=el('expenseDayGuide');
+        if(!guideDate||!guide||guide.hidden)return;
+        const row=ExpenseManager.getRowsData().find(row=>row.date===guideDate)||{};
+        const snap=guideSnapshot, amount=ExpenseManager.parseHighway(row.highway);
+        const hasValue=x=>x!=null&&x!==''&&Number.isFinite(Number(x));
+        const distance=row.measuredDistance??row.distance;
+        const travelled=hasValue(distance);
+        const hasPlace=Boolean(row.destCompany||row.destAddress||ExpenseManager.getHeaderData().destCompany);
+        const parking=hasValue(row.parking), receipts=snap?.receipts||0;
+        const receiptConfirmed=snap?.parkingStatus==='ready';
+        const isPending=HighwayReview.status(row.highwayReview)==='hold'||
+            (snap?.evidence||[]).some(item=>item.fareStatus==='pending'||!EtcJourney.validDecision(item,snap.etcDay));
+        const excluded=HighwayReview.status(row.highwayReview)==='excluded';
+        const tollChecked=excluded||amount>0||receiptConfirmed;
+        const unsaved=!!guideBaseline&&guideBaseline.form!==formMark();
+        const next=!travelled||!hasPlace?'distance':!parking&&!receiptConfirmed?'parking':isPending?'save':!tollChecked?'etc':!receiptConfirmed||unsaved?'save':'pdf';
+        const status={
+            distance:(travelled?formatted(distance,' km'):'距離は未入力')+(hasPlace?'':' ／ 行先は未入力'),
+            parking:(parking?formatted(row.parking,'円'):receiptConfirmed?'駐車場代の計上なし':'金額は未入力')+' ／ 保存済みの領収書 '+receipts+'枚',
+            etc:isPending?'高速代の確認待ち。保留分は合計に入りません。':excluded?'精算対象外':amount?formatted(amount,'円')+' を入力済み':receiptConfirmed?'精算額なし':'未入力。該当なしの場合はそのまま保存へ。',
+            save:isPending?'高速代は確認が済むまで完成にせず、下書きに保存できます。':unsaved?'明細に保存されていない変更があります。':snap?'変更があれば、この日の下書きを更新。':'未保存。内容を確認して下書きに保存。',
+            pdf:snap?(unsaved?'未保存の変更はプレビューに入りません。':receiptConfirmed&&!isPending?'保存済みの精算書を確認できます。':'保存済みの控えを確認できます。'):'先に下書きを保存してください。'
+        };
+        for(const step of guide.querySelectorAll('[data-day-step]')){
+            const key=step.dataset.dayStep, button=step.querySelector('button'), state=step.querySelector('[data-day-state]');
+            const message=status[key];
+            if(state.textContent!==message)state.textContent=message;
+            step.classList.toggle('day-step-next',key===next);
+            if(key===next)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');
+            button.classList.toggle('btn-primary',key===next);
+            button.classList.toggle('btn-secondary',key!==next);
+            if(key==='save'){
+                const label=isPending?'保留のまま下書きへ':'この日の保存へ';
+                if(button.textContent!==label)button.textContent=label;
+            }
+            if(key==='pdf')button.disabled=!snap;
+        }
     }
     function daySummary(draft){
         try{return readDaySummary(draft);}
@@ -221,6 +273,11 @@ const DailyDraftUI = (() => {
         if(task==='distance'){WorkflowUI.openRouteImport(date);return;}
         if(task==='parking'){WorkflowUI.openParking(date);return;}
         if(task==='etc'){
+            const hold=ExpenseManager.getRowsData().find(r=>r.date===date&&HighwayReview.status(r.highwayReview)==='hold');
+            if(hold&&!guideSnapshot?.evidence.length){
+                const pending=el('expHighwayHolds');pending.open=true;
+                el('expHighwayHoldCount').focus();pending.scrollIntoView({block:'start'});return;
+            }
             EtcWorkflow.selectDay(date);
             const etc=el('etcSection');etc.open=true;etc.querySelector('summary').focus();etc.scrollIntoView({block:'start'});return;
         }
@@ -623,7 +680,7 @@ const DailyDraftUI = (() => {
         el('dailyDraftMonth').value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}).slice(0,7);
         el('dailyPdfMonth').value=month();
         el('dailyWorkDate').value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
-        el('dailyWorkOpen').onclick=()=>run(()=>openDay(el('dailyWorkDate').value),{fallback:'dailyListResult'},'この日の精算を開く');
+        el('dailyWorkOpen').onclick=()=>run(()=>openDay(el('dailyWorkDate').value),{fallback:'dailyListResult'},'上で選んだ日を開く');
         for(const b of el('expenseDayGuide').querySelectorAll('[data-day-task]'))b.onclick=()=>{
             dayTask(b.dataset.dayTask).catch(e=>{el('expenseDayStatus').textContent=e.message;});
         };
@@ -647,5 +704,5 @@ const DailyDraftUI = (() => {
         if(month()===date.slice(0,7))return;
         el('dailyDraftMonth').value=date.slice(0,7);el('dailyPdfMonth').value=month();remote=[];remoteScope=null;say('');
     }
-    return {enabled,status,overnight,selected,renderLocal,showMonth,reportSave,attachParking};
+    return {enabled,status,overnight,selected,renderLocal,showMonth,reportSave,attachParking,updateSteps};
 })();

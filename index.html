@@ -30,7 +30,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-    <link rel="stylesheet" href="styles/workflow.css?v=137">
+    <link rel="stylesheet" href="styles/workflow.css?v=138">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
     <link rel="stylesheet" href="styles/settings.css?v=20261207-1">
     <link rel="stylesheet" href="styles/request-import.css">
@@ -228,12 +228,14 @@
             <section id="expenseDayGuide" class="panel-card day-guide" aria-labelledby="expenseDayTitle" hidden>
                 <h4 id="expenseDayTitle" tabindex="-1"></h4>
                 <p id="expenseDayStatus" role="status"></p>
-                <div class="daily-actions"><button type="button" class="btn btn-secondary" data-day-task="distance">走行距離</button>
-                    <button type="button" class="btn btn-secondary" data-day-task="parking">駐車場・領収書</button>
-                    <button type="button" class="btn btn-secondary" data-day-task="etc">ETC</button>
-                    <button type="button" class="btn btn-secondary" data-day-task="pdf">保存済みの精算書を見る</button>
-                    <button type="button" class="btn btn-primary" data-day-task="save">この日の保存へ</button>
-                    <button type="button" class="btn btn-secondary" data-day-task="list">日別の一覧へ戻る</button></div>
+                <ol class="day-steps" aria-label="この日の精算の順番">
+                    <li data-day-step="distance"><div><strong>行先・走行距離</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="distance">行先・距離を確認</button></li>
+                    <li data-day-step="parking"><div><strong>駐車場・領収書</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="parking">駐車場の明細を開く</button></li>
+                    <li data-day-step="etc"><div><strong>高速代（ETC）</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="etc">高速代の明細を開く</button></li>
+                    <li data-day-step="save"><div><strong>確認・保存</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="save">この日の保存へ</button></li>
+                    <li data-day-step="pdf"><div><strong>精算書・PDF</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="pdf">保存済みの精算書を見る</button></li>
+                </ol>
+                <button type="button" class="btn btn-secondary" data-day-task="list">日別の一覧へ戻る</button>
             </section>
             <div class="daily-actions"><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseDetailsTitle')">明細の入力へ</button><button type="button" class="btn btn-secondary" onclick="WorkflowUI.jumpExpense('expenseFinishTitle')">下書きの保存へ</button></div></header>
             <div class="expense-layout"><div class="expense-work">
@@ -262,7 +264,7 @@
                 </div>
             </section>
             <section class="panel-card"><div class="section-heading"><h4 class="card-title">日別の交通費</h4><span class="summary-note">利用日ごとに1件</span></div>
-                <details id="expHighwayHolds" class="exp-toll-queue" hidden><summary id="expHighwayHoldCount">確認待ち（0件）</summary><p class="section-desc">保留した高速代。選ぶと該当の行や下書きが開きます。</p><div id="expHighwayHoldList"></div></details>
+                <details id="expHighwayHolds" class="exp-toll-queue" hidden><summary id="expHighwayHoldCount">高速代の確認待ち（0件）</summary><p class="section-desc">保留した高速代。選ぶと該当の行や下書きが開きます。</p><div id="expHighwayHoldList"></div></details>
                 <div id="expenseRows"></div><button class="btn btn-secondary" onclick="ExpenseManager.addRow()">＋ 別の日の明細を追加</button>
             </section>
             <section class="panel-card" id="loadedDraftReceipts" hidden>
@@ -300,7 +302,7 @@
                 <section class="panel-card" id="dailyDraftPanel" aria-labelledby="dailyDraftTitle" hidden>
                     <h3 class="card-title" id="dailyDraftTitle">作業日から精算を始める</h3>
                     <div class="daily-actions daily-day-entry"><label>作業日 <input type="date" class="exp-input" id="dailyWorkDate"></label>
-                        <button type="button" id="dailyWorkOpen" class="btn btn-primary">この日の精算を開く</button></div>
+                        <button type="button" id="dailyWorkOpen" class="btn btn-primary">上で選んだ日を開く</button></div>
                     <p class="section-desc">距離とETCを先に保存し、あとから駐車場代・領収書を追加できます。</p>
                     <fieldset id="dailyDraftCommands">
                         <legend class="sr-only">日別下書きの操作</legend>
@@ -601,7 +603,7 @@
     <script src="expense/expense-draft-store.js?v=137"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=137"></script>
+    <script src="expense/expense-manager.js?v=138"></script>
     <script src="expense/expense-pdf.js?v=20261218-distance-parity-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -684,7 +686,7 @@
     <script src="expense/etc-workflow.js?v=137"></script>
     <script src="expense/daily-draft.js?v=137"></script>
     <script src="expense/daily-draft-drive.js?v=137"></script>
-    <script src="expense/daily-draft-ui.js?v=137"></script>
+    <script src="expense/daily-draft-ui.js?v=138"></script>
     <script src="shared/workflow-ui.js?v=137"></script>
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>
