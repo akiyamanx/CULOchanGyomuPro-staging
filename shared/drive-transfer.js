@@ -83,23 +83,44 @@ const DriveTransfer = (() => {
         disconnect();
         return applyDriveToken(response, opts && opts.scope);
     }
+    const oauthWaitMs=180_000;
+    function oauthFailure(error) {
+        if(error==='access_denied'||error==='consent_required'||error==='interaction_required')
+            return coded('Google Driveの共有許可が完了しませんでした。仕事用アカウントと許可画面を確認してください。','drive_oauth_denied');
+        if(['invalid_request','invalid_client','redirect_uri_mismatch','origin_mismatch','unauthorized_client'].includes(error))
+            return coded('Googleが接続要求を受け付けませんでした。接続設定の確認が必要です。保存済みデータはそのままです。','drive_oauth_config');
+        return coded('GoogleからDriveの共有許可を受け取れませんでした。保存済みデータはそのままです。','drive_oauth_error');
+    }
+    function popupFailure(type) {
+        if(type==='popup_failed_to_open')
+            return coded('Googleの確認画面を開けませんでした。ブラウザーのポップアップ設定を確認してください。','drive_popup_failed');
+        if(type==='popup_closed')
+            return coded('許可の返事が届く前にGoogleの確認画面が閉じました。保存済みデータはそのままです。','drive_popup_closed');
+        return coded('Googleの確認画面で接続が止まりました。保存済みデータはそのままです。','drive_popup_error');
+    }
     function connect() {
         const id=configured();
         if (!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return Promise.reject(new Error('先に「Googleカレンダー」の初回設定で、この端末にも同じOAuthクライアントIDを保存してください。'));
         if (!window.google?.accounts?.oauth2) {prepare().catch(()=>{});return Promise.reject(new Error('接続を準備しています。少し待ってからもう一度押してください。'));}
         disconnect();clientId=id;const own=generation;
         return new Promise((resolve,reject)=>{
-            let finished=false;
+            let finished=false, verifying=false;
             const end=(error)=>{if(finished)return;finished=true;clearTimeout(timer);error?reject(error):resolve(state());};
-            const timer=setTimeout(()=>{if(own===generation)disconnect();end(new Error('接続を完了できませんでした。もう一度お試しください。'));},60000);
-            const client=google.accounts.oauth2.initTokenClient({client_id:id,scope,include_granted_scopes:false,
-                callback:async response=>{
-                    if(finished)return;
-                    if(own!==generation)return end(new Error('接続操作を中止しました。'));
-                    try { await applyDriveToken(response, scope); end(); }
-                    catch(error) {end(error);}
-                },error_callback:()=>end(new Error('接続画面を閉じました。必要なときに再接続してください。'))});
-            try {client.requestAccessToken({prompt:'select_account'});} catch(error) {end(error);}
+            // This timer is only for the user's Google interaction, not Drive API requests.
+            const timer=setTimeout(()=>{if(own===generation)disconnect();end(coded(
+                'Googleから許可の返事が届かず、3分で接続を終了しました。保存済みデータはそのままです。','drive_oauth_timeout'));},oauthWaitMs);
+            try {
+                const client=google.accounts.oauth2.initTokenClient({client_id:id,scope,include_granted_scopes:false,
+                    callback:async response=>{
+                        if(finished||verifying)return;
+                        if(own!==generation)return end(new Error('接続操作を中止しました。'));
+                        if(!response?.access_token||response.error)return end(oauthFailure(response?.error));
+                        verifying=true;clearTimeout(timer);
+                        try { await applyDriveToken(response, scope); end(); }
+                        catch(error) {end(error);}
+                    },error_callback:issue=>{if(!verifying)end(popupFailure(issue?.type));}});
+                client.requestAccessToken({prompt:'select_account'});
+            } catch {end(popupFailure());}
         });
     }
     const baseKey=()=> 'culo_drive_base:'+BackupStore.channel+':'+clientId+':'+account.permissionId;

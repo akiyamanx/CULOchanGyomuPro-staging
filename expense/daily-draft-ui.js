@@ -221,7 +221,9 @@ const DailyDraftUI = (() => {
     }
     async function connect() {
         const state=DriveTransfer.state();
-        return state.connected?state:DriveTransfer.connect();
+        if(state.connected)return state;
+        say('Googleの本人確認・共有許可を待っています（最長3分）。許可後に同期先を確認します。');
+        return DriveTransfer.connect();
     }
     async function find(state=DriveTransfer.state()) {
         if(!state.connected)state=await connect();
