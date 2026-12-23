@@ -110,3 +110,16 @@ test('Drive round trip preserves route estimate, measured mileage, rule and stor
   a.deepEqual((await Daily.decode(packet.blob,packet)).rows,[row]);
  }
 });
+test('cash toll proof survives Drive round trip without changing already entered tolls',async()=>{
+ const receipt={id:'receipt1',date:workDate,road:'架空の有料道路',amount:100,imageDataUrl:'data:image/jpeg;base64,AAAA'};
+ const d=Daily.start({...fixture(),cashTollReceipts:[receipt]},'waiting');
+ const packed=await Daily.encode(d,''), loaded=await Daily.decode(packed.blob,packed);
+ a.deepEqual(loaded.cashTollReceipts,[receipt]);
+ a.equal(loaded.rows[0].highway,'1720');
+ a.throws(()=>Daily.compact({...loaded,cashTollReceipts:[{...receipt,date:other}]}),/作業日/);
+ a.throws(()=>Daily.compact({...loaded,cashTollReceipts:[receipt,receipt]}),/重複/);
+ a.throws(()=>Daily.compact({...loaded,cashTollReceipts:[{...receipt,imageDataUrl:'https://example.com/photo'}]}),/画像/);
+ a.throws(()=>Daily.correct({...loaded,etcEvidence:null},other,123),/証憑/);
+ const old=Daily.start(fixture(),'waiting');
+ a.equal(await Daily.signature(old),await Daily.signature({...old,cashTollReceipts:[]}));
+});

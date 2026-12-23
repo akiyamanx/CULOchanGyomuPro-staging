@@ -28,7 +28,7 @@ const ExpenseDraftStore = (() => {
             destCompany:draft.destCompany || draft.destination || '',
             highwayHoldCount:(Array.isArray(draft.rows) ? draft.rows : []).filter(r=>r.highwayReview?.status==='hold').length,
             pendingEtcCount:(draft.etcEvidence?.records||[]).filter(r=>!r.confirmed).length,
-            receiptCount:draft.parkingReceipts?.items?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
+            receiptCount:draft.parkingReceipts?.items?.length || 0,cashTollCount:draft.cashTollReceipts?.length || 0,etcCount:draft.etcEvidence?.records?.length || 0,hasReceiptSnapshot:Boolean(draft.parkingReceipts)};
     }
     async function read(store,id) {
         const db=await open();

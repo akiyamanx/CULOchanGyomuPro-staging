@@ -110,6 +110,16 @@ const DailyDraftUI = (() => {
             actions.append(actionControl('精算書を見る',()=>ExpensePdf.openSavedPacket(saved),source));
             if(data.parkingReceipts.items.length)actions.append(actionControl('駐車場利用明細を見る',async()=>{await ParkingPdf.generate(data.parkingReceipts,{inline:true});},source));
         }
+        const cash=data.cashTollReceipts||[], toll=node('details','');
+        if(cash.length){
+            toll.append(node('summary','現金の通行券（'+cash.length+'枚）'));
+            if(!readOnly)toll.append(actionControl('現金の通行券PDFを見る',()=>CashTollReceipts.pdf(cash),source));
+            for(const item of cash){
+                const entry=node('details','');
+                entry.append(node('summary',CashTollReceipts.caption(item)),CashTollReceipts.photo(item));
+                toll.append(entry);
+            }
+        }
         const parking=node('details','');parking.append(node('summary','駐車場の領収書（'+data.parkingReceipts.items.length+'枚）'));
         const etc=node('details','');etc.append(node('summary','ETC利用明細（'+(data.etcEvidence?.records.length||0)+'件）'));
         const add=(section,items,summary)=>{
@@ -123,7 +133,7 @@ const DailyDraftUI = (() => {
         };
         add(parking,data.parkingReceipts.items,r=>r.date+' ｜ '+formatted(r.amount,'円'));
         add(etc,data.etcEvidence?.records||[],r=>r.date+' '+r.time+' ｜ '+[r.entry,r.exit].filter(Boolean).join(' → ')+' ｜ '+formatted(r.amount,'円')+(!r.confirmed?'（要確認）':r.owner==='other'?'（対象外）':''));
-        host.replaceChildren(heading,note,actions,parking,etc);host.hidden=false;
+        host.replaceChildren(heading,note,actions,parking,etc,...(cash.length?[toll]:[]));host.hidden=false;
         if(!readOnly)for(const copy of [...(saved.dailyDeviceCopies||[])].reverse()){
             const details=node('details','');details.append(node('summary','取り込み前の端末控え（'+new Date(copy.updatedAt).toLocaleString('ja-JP')+'）'));
             const content=node('div','');
@@ -135,7 +145,7 @@ const DailyDraftUI = (() => {
     }
     function compareSummary(draft){
         const data=DailyDraft.compact(draft),list=node('ul','');
-        list.append(node('li','領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+(data.etcEvidence?.records.length||0)+'件'));
+        list.append(node('li','領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+(data.etcEvidence?.records.length||0)+'件'+(data.cashTollReceipts?.length?' ／ 現金の通行券 '+data.cashTollReceipts.length+'枚':'')));
         if(data.destCompany||data.destAddress)list.append(node('li',data.destCompany||data.destAddress));
         for(const packed of data.rows){
             const r=HighwayReview.unpack(packed);
@@ -176,13 +186,14 @@ const DailyDraftUI = (() => {
         const guide=el('expenseDayGuide');
         if(!guide)return;
         guide.hidden=!date;
+        el('cashTollSection').hidden=!date;
         if(!date)return;
         el('expenseDayTitle').textContent=date+' の精算';
         el('expenseDayStatus').textContent=draft?'保存済みの下書きあり':'新しい入力 · まだこの端末に保存していません。';
         updateSteps();
     }
     function formMark(){
-        return JSON.stringify([ExpenseManager.getHeaderData(),ExpenseManager.getRowsData()]);
+        return JSON.stringify([ExpenseManager.getHeaderData(),ExpenseManager.getRowsData(),CashTollReceipts.mark()]);
     }
     function updateSteps(){
         const guide=el('expenseDayGuide');
@@ -239,7 +250,7 @@ const DailyDraftUI = (() => {
             rows.some(r=>HighwayReview.status(r.highwayReview)==='excluded')?'対象外':
             rows.some(r=>Number(r.highwayCount)||ExpenseManager.parseHighway(r.highway))?'金額入力あり':'明細なし';
         return '距離・駐車場・ETCの保存済み内容：距離 '+(distances.length?distances.map(k=>formatted(k,' km')).join('、'):'未入力')+
-            ' ／ 駐車場 '+formatted(parking,'円')+'・領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+etc;
+            ' ／ 駐車場 '+formatted(parking,'円')+'・領収書 '+data.parkingReceipts.items.length+'枚 ／ ETC '+etc+(data.cashTollReceipts?.length?' ／ 現金の通行券 '+data.cashTollReceipts.length+'枚':'');
     }
     async function openDay(date){
         if(!DailyDraft.dateOk(date))throw new Error('作業日を選んでください。');
@@ -270,6 +281,7 @@ const DailyDraftUI = (() => {
         if(task==='list'){
             showMonth(date);render();WorkflowUI.showExpense('drafts');return;
         }
+        if(task==='cashToll'){CashTollReceipts.show(date);return;}
         if(task==='distance'){WorkflowUI.openRouteImport(date);return;}
         if(task==='parking'){WorkflowUI.openParking(date);return;}
         if(task==='etc'){
@@ -641,7 +653,7 @@ const DailyDraftUI = (() => {
     }
     // The public trial entry contains only synthetic data, stored in the staging database.
     async function openTrial(){
-        const date='2030-12-21', id=DailyDraft.id(date), name='【試用例】架空の訪問先';
+        const date='2030-12-23', id=DailyDraft.id(date), name='【試用例】架空の訪問先';
         const previous=await ExpenseDraftStore.get(id);
         if(previous&&(previous.destCompany!==name||previous.dailyTrashed))
             throw new Error('同じ日付の控えがあるため追加していません。「日別の精算」から別の日を選べます。');
@@ -650,13 +662,18 @@ const DailyDraftUI = (() => {
             const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,360,160);
             ctx.fillStyle='#162939';ctx.font='bold 22px sans-serif';ctx.fillText('試用例・実際の領収書ではありません',12,44);
             ctx.font='20px sans-serif';ctx.fillText('架空の駐車場　1,400円',12,85);
-            ctx.fillText('2030-12-21',12,125);
+            ctx.fillText(date,12,125);
+            const parkingImage=c.toDataURL('image/png');
+            ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#162939';
+            ctx.font='bold 19px sans-serif';ctx.fillText('試用例・架空の現金通行券',12,44);
+            ctx.font='18px sans-serif';ctx.fillText('サンプル有料道路　100円',12,85);ctx.fillText(date,12,125);
             const draft=DailyDraft.start({version:2,submitDate:date,createdAt:Date.now(),updatedAt:Date.now(),
                 date,ssName:'試用例',employeeName:'試用担当',destCompany:name,destination:name,
                 rows:[{date,destCompany:name,distance:'139.6',gasCost:'1188',mileageRule:'fractional-v104',parking:'1400',
-                    highway:'',highwayCount:'',highwayReview:{status:'hold',amount:'900',count:'2',reason:'試用例：確定後に確認'}}],
-                parkingReceipts:{pageSize:6,items:[{id:'trial-receipt-1',date,amount:1400,visitCompany:name,imageDataUrl:c.toDataURL('image/png')}]},
-                etcEvidence:null,dailyDirty:true},'waiting');
+                    highway:'100',highwayCount:'1'}],
+                parkingReceipts:{pageSize:6,items:[{id:'trial-receipt-1',date,amount:1400,visitCompany:name,imageDataUrl:parkingImage}]},
+                cashTollReceipts:[{id:'trial-cash-1',date,road:'サンプル有料道路',amount:100,imageDataUrl:c.toDataURL('image/jpeg',.88)}],
+                etcEvidence:{selectedDate:date,records:[{id:'trial-etc-1',date,time:'10:15',amount:900,owner:'hold',fareStatus:'pending'}],days:{}},dailyDirty:true},'waiting');
             DailyDraft.compact(draft);
             await ExpenseDraftStore.save(draft,null);
         }
@@ -666,6 +683,7 @@ const DailyDraftUI = (() => {
     }
     function init() {
         if(!enabled()||!el('dailyDraftPanel'))return;
+        CashTollReceipts.init();
         el('dailyDraftPanel').hidden=false;el('dailyDraftEditor').hidden=false;el('dailyPdfSection').hidden=false;
         if(new URLSearchParams(location.search).get('trial')==='1'){
             el('trialExpenseIntro').hidden=false;

@@ -30,7 +30,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-    <link rel="stylesheet" href="styles/workflow.css?v=138">
+    <link rel="stylesheet" href="styles/workflow.css?v=139">
     <link rel="stylesheet" href="styles/map-workspace.css?v=20261121-5">
     <link rel="stylesheet" href="styles/settings.css?v=20261207-1">
     <link rel="stylesheet" href="styles/request-import.css">
@@ -231,7 +231,7 @@
                 <ol class="day-steps" aria-label="この日の精算の順番">
                     <li data-day-step="distance"><div><strong>行先・走行距離</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="distance">行先・距離を確認</button></li>
                     <li data-day-step="parking"><div><strong>駐車場・領収書</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="parking">駐車場の明細を開く</button></li>
-                    <li data-day-step="etc"><div><strong>高速代（ETC）</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="etc">高速代の明細を開く</button></li>
+                    <li data-day-step="etc"><div><strong>有料道路代（ETC・現金）</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="etc">高速代の明細を開く</button><button type="button" class="btn btn-secondary" data-day-task="cashToll">現金の通行券を付ける</button></li>
                     <li data-day-step="save"><div><strong>確認・保存</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="save">この日の保存へ</button></li>
                     <li data-day-step="pdf"><div><strong>精算書・PDF</strong><p data-day-state></p></div><button type="button" class="btn btn-secondary" data-day-task="pdf">保存済みの精算書を見る</button></li>
                 </ol>
@@ -249,6 +249,18 @@
                 <details class="panel-card fold-card" id="routeImport"><summary><span>訪問ルート・走行距離</span><span class="summary-note">日付とルートを選択</span></summary><div class="fold-body" id="tabExpense"></div></details>
                 <div class="panel-card import-etc"><div><h4>高速道路の料金</h4><p class="section-desc">CSV・Excel：明細を選んで、今の精算書に反映します。翌日以降に日別で選びたいときは、下のPDF取込を使います。</p></div><label class="btn btn-secondary file-control">CSV・Excelから今すぐ反映<input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="ExpenseEtc.handleFile(event)" class="file-input"></label><a href="https://www.etc-meisai.jp/" target="_blank" rel="noopener" class="text-link">ETC利用照会を開く ↗</a></div>
             <details class="panel-card fold-card" id="etcSection"><summary><span>ETC PDF・寄り道</span><span class="summary-note">月まとめで保管 → あとで日別に選ぶ</span></summary><div class="fold-body" id="etcWorkflow"></div></details>
+            <details class="panel-card fold-card" id="cashTollSection" hidden><summary>現金の通行券（写真）</summary><div class="fold-body">
+                <p>通行料は「高速代」の欄に1回だけ入力。ここは写真を添える欄で、精算額には加算しません。</p>
+                <div class="exp-basic-form">
+                    <label for="cashTollDate">利用日</label><input class="exp-input" type="date" id="cashTollDate">
+                    <label for="cashTollRoad">有料道路名</label><input class="exp-input" type="text" id="cashTollRoad" maxlength="80" placeholder="例：三郷流山橋有料道路">
+                    <label for="cashTollAmount">通行券記載の金額（円）</label><input class="exp-input" type="number" id="cashTollAmount" min="1" max="999999" step="1">
+                    <label for="cashTollPhoto">通行券の写真</label><input type="file" id="cashTollPhoto" accept="image/jpeg,image/png,image/webp">
+                </div>
+                <button type="button" class="btn btn-secondary" id="cashTollAdd">写真を下書きに追加</button>
+                <p id="cashTollStatus" role="status"></p><ul id="cashTollList"></ul>
+            </div></details>
+
             </section>
             <h3 class="section-title expense-divider" id="expenseDetailsTitle" tabindex="-1"><span>2</span> 内容を確認・入力</h3>
             <section class="panel-card"><h4 class="card-title">提出先・行先</h4>
@@ -600,10 +612,10 @@
     <script src="expense/expense-import.js?v=20261121-etc-legacy-1"></script>
     <script src="expense/xlsx-lite.js?v=20261105-4"></script>
     <script src="shared/pdf-renderer.js"></script>
-    <script src="expense/expense-draft-store.js?v=137"></script>
+    <script src="expense/expense-draft-store.js?v=139"></script>
     <script src="expense/expense-draft-receipts.js?v=20261202-daily-1"></script>
     <script src="expense/visit-picker.js?v=20261105-6"></script>
-    <script src="expense/expense-manager.js?v=138"></script>
+    <script src="expense/expense-manager.js?v=139"></script>
     <script src="expense/expense-pdf.js?v=20261218-distance-parity-1"></script>
     <script src="expense/expense-etc.js?v=20261121-etc-legacy-1"></script>
     <!-- v1.3追加 - Phase I: 駐車場明細IndexedDB管理 -->
@@ -615,7 +627,7 @@
     <script src="expense/receipt-crop.js?v=20261121-3"></script>
     <script src="expense/receipt-crop-editor.js?v=20261121-3"></script>
     <script src="expense/parking-scan.js?v=20261121-3"></script>
-    <script src="expense/parking-pdf.js?v=20261203-daily-ui-1"></script>
+    <script src="expense/parking-pdf.js?v=139"></script>
     <script src="map/map-data-storage.js?v=20261122-route-pins-2"></script>
     <script src="map/v1-converter.js"></script>
     <script src="map/request-parser.js?v=20261218-multi-site-1"></script>
@@ -684,9 +696,10 @@
     <script src="expense/etc-proof-drive.js?v=20261201-etc-proof-1"></script>
     <script src="expense/etc-proof-sync.js?v=20261201-etc-proof-1"></script>
     <script src="expense/etc-workflow.js?v=137"></script>
-    <script src="expense/daily-draft.js?v=137"></script>
+    <script src="expense/cash-toll-receipts.js?v=139"></script>
+    <script src="expense/daily-draft.js?v=139"></script>
     <script src="expense/daily-draft-drive.js?v=137"></script>
-    <script src="expense/daily-draft-ui.js?v=138"></script>
+    <script src="expense/daily-draft-ui.js?v=139"></script>
     <script src="shared/workflow-ui.js?v=137"></script>
     <script src="shared/backup-format.js?v=20261117-3"></script>
     <script src="shared/backup-store.js?v=20261117-3"></script>

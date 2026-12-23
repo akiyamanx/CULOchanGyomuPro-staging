@@ -1,5 +1,6 @@
 // Daily expense snapshots, separate from legacy drafts and ETC originals.
 const DailyDraft = (() => {
+    const cash=typeof module!=='undefined'?require('./cash-toll-receipts'):CashTollReceipts;
     const max=5*1024*1024-4096, hex=/^[a-f0-9]{64}$/, dateRe=/^20\d{2}-\d\d-\d\d$/;
     const statuses={waiting:'駐車場待ち',ready:'確認済み'};
     const need=(ok,message)=>{if(!ok)throw new Error(message);};
@@ -83,6 +84,10 @@ const DailyDraft = (() => {
                 return result;
             })};
         }
+        if(d.cashTollReceipts!=null){
+            const items=cash.validate(d.cashTollReceipts,dates);
+            if(items.length)data.cashTollReceipts=items;
+        }
         validateTree(data);
         return data;
     }
@@ -113,7 +118,7 @@ const DailyDraft = (() => {
         need(!d?.dailyTrashed && dateOk(date) && date!==d.workDate, '別の作業日を選んでください。');
         need(!d.overnight,'泊まりの精算書は日付をまとめて訂正できません。元の控えを残し、正しい期間で作り直してください。');
         const payload=compact(d), row=payload.rows[0];
-        need(!payload.parkingReceipts.items.length && !payload.etcEvidence?.records.length &&
+        need(!payload.parkingReceipts.items.length && !payload.cashTollReceipts?.length && !payload.etcEvidence?.records.length &&
             !Object.keys(payload.etcEvidence?.days||{}).length && !row.etcPdfFingerprint &&
             !row.etcKeys?.length && !row.etcEntries?.length && !Object.keys(row.parkingImports||{}).length,
             '日付のある証憑やETCルートが付いています。正しい日で証憑を確認し直すため、自動で日付は変えません。');

@@ -782,7 +782,8 @@ const ExpenseManager = (() => {
                 id: previous?.id ?? ('draft_' + now + '_' + Math.random().toString(36).slice(2,9)),
                 createdAt: previous?.createdAt || now, updatedAt: now, version: 2, date: new Date(now).toLocaleString('ja-JP'),
                 ...header, destination: header.destCompany || header.destAddress,
-                rows: rows.map(HighwayReview.pack), parkingReceipts, etcEvidence
+                rows: rows.map(HighwayReview.pack), parkingReceipts, etcEvidence,
+                ...(daily && typeof CashTollReceipts!=='undefined'?{cashTollReceipts:CashTollReceipts.capture()}:{} )
             };
             if (options.daily || previous?.workDate) {
                 if(typeof DailyDraftUI==='undefined'||!DailyDraftUI.enabled())throw new Error('日別下書きはお試し版で保存してください。');
@@ -874,6 +875,7 @@ const ExpenseManager = (() => {
         if (typeof EtcWorkflow !== 'undefined') await EtcWorkflow.beforeLoad();
         if(typeof WorkflowUI!=='undefined')WorkflowUI.showExpense?.('input',{focus:false});
         selectDraftForEditing(null);
+        if(typeof CashTollReceipts!=='undefined')CashTollReceipts.load(null);
         _setVal('expSubmitDate', draft.submitDate || new Date().toLocaleDateString('sv-SE'));
         _setVal('expSSName', draft.ssName || '千葉西SS');
         _setVal('expEmployeeName', draft.employeeName || '小出晃也');
@@ -924,6 +926,7 @@ const ExpenseManager = (() => {
         } else { addRow(); }
         recalculate();
         ExpenseDraftReceipts.load(draft.parkingReceipts || null);
+        if(typeof CashTollReceipts!=='undefined')CashTollReceipts.load(draft.cashTollReceipts);
         if (typeof EtcWorkflow !== 'undefined') EtcWorkflow.load(draft.etcEvidence || null);
         selectDraftForEditing(draft);
         if(options.inline){
@@ -965,6 +968,7 @@ const ExpenseManager = (() => {
     }
     function resetForm({afterDelete = false} = {}) {
         selectDraftForEditing(null);
+        if(typeof CashTollReceipts!=='undefined')CashTollReceipts.load(null);
         if (afterDelete) {
             ExpenseDraftReceipts.load(null);
             _setVal('expSubmitDate', new Date().toLocaleDateString('sv-SE'));
