@@ -37,6 +37,7 @@
     <link rel="stylesheet" href="styles/mail-box.css?v=20261117-3">
     <link rel="stylesheet" href="styles/dp400-original.css?v=20261125-2">
     <link rel="stylesheet" href="styles/etc-workflow.css?v=20261122-draft-etc-guard-1">
+    <link rel="stylesheet" href="forms/originals.css?v=140">
 </head>
 <body inert>
     <script>
@@ -84,9 +85,36 @@
         <button class="tab-btn active" data-tab="map" aria-current="page" aria-controls="tab-map" onclick="AppCore.switchTab('map')"><span class="tab-icon">01</span><span class="nav-copy"><span class="tab-label">訪問・ルート</span><span class="nav-hint">予定と回る順番を整える</span></span></button>
         <button class="tab-btn" data-tab="expense" aria-controls="tab-expense" onclick="AppCore.switchTab('expense')"><span class="tab-icon">02</span><span class="nav-copy"><span class="tab-label">精算・PDF</span><span class="nav-hint">駐車場・ETC・走行距離とPDF</span></span></button>
         <button class="tab-btn" data-tab="receipt" aria-controls="tab-receipt" onclick="AppCore.switchTab('receipt')"><span class="tab-icon">＋</span><span class="nav-copy"><span class="tab-label">その他レシート</span><span class="nav-hint">買い物など・保存済み写真</span></span></button>
+        <button class="tab-btn" data-tab="originals" aria-controls="tab-originals" onclick="AppCore.switchTab('originals')"><span class="tab-icon" aria-hidden="true">📄</span><span class="nav-copy"><span class="tab-label">伝票原本</span><span class="nav-hint">白紙を開いて印刷</span></span></button>
         <div class="nav-note">会社を出て、訪問して、会社へ。<br>一日の記録をここに。</div>
     </nav>
     <main class="main-content" id="mainContent" tabindex="-1">
+        <section class="tab-panel" id="tab-originals" aria-labelledby="originalsTitle">
+            <div class="screen-heading"><div><p class="eyebrow">白紙の伝票を補充</p><h2 id="originalsTitle">伝票原本</h2><p>「PDFを開く（印刷用）」を押し、PDF画面で「印刷」を選びます。</p></div></div>
+            <div class="panel-card originals-pack">
+                <h3>初回だけ登録</h3>
+                <p>白紙の原本だけを登録してください。原本はこの端末のブラウザに保存され、Drive同期や他端末への共有はしません。</p>
+                <label class="btn btn-secondary original-file-button"><span>原本3枚をまとめて登録</span><input type="file" accept=".json,application/json" id="originalsPack"></label>
+            </div>
+            <p id="originalsStatus" role="status" aria-live="polite"></p>
+            <div class="originals-list">
+                <article class="panel-card" data-form="hw">
+                    <h3>HW</h3><p>ハイパーウォーター メンテナンス伝票</p><p class="original-state">未登録</p>
+                    <div class="original-actions" hidden><a class="btn btn-primary original-open" target="_blank" rel="noopener">PDFを開く（印刷用）</a><a class="btn btn-secondary" download>PDFを保存</a></div>
+                    <div class="originals-buttons"><label class="btn btn-secondary original-file-button"><span>PDFを登録</span><input type="file" accept=".pdf,application/pdf" data-original-id="hw" aria-label="HWの原本PDFを登録・差し替え"></label></div>
+                </article>
+                <article class="panel-card" data-form="acwith">
+                    <h3>アクウィズ</h3><p>ACWITH 工事伝票</p><p class="original-state">未登録</p>
+                    <div class="original-actions" hidden><a class="btn btn-primary original-open" target="_blank" rel="noopener">PDFを開く（印刷用）</a><a class="btn btn-secondary" download>PDFを保存</a></div>
+                    <div class="originals-buttons"><label class="btn btn-secondary original-file-button"><span>PDFを登録</span><input type="file" accept=".pdf,application/pdf" data-original-id="acwith" aria-label="アクウィズの原本PDFを登録・差し替え"></label></div>
+                </article>
+                <article class="panel-card" data-form="ar">
+                    <h3>AR</h3><p>アクアリッチ 設置・メンテナンス伝票</p><p class="original-state">未登録</p>
+                    <div class="original-actions" hidden><a class="btn btn-primary original-open" target="_blank" rel="noopener">PDFを開く（印刷用）</a><a class="btn btn-secondary" download>PDFを保存</a></div>
+                    <div class="originals-buttons"><label class="btn btn-secondary original-file-button"><span>PDFを登録</span><input type="file" accept=".pdf,application/pdf" data-original-id="ar" aria-label="ARの原本PDFを登録・差し替え"></label></div>
+                </article>
+            </div>
+        </section>
         <div class="tab-panel" id="tab-receipt" aria-labelledby="receiptTitle">
             <div class="screen-heading"><div><p class="eyebrow">領収書の整理</p><h2 id="receiptTitle" tabindex="-1">その他のレシート</h2><p>買い物などの領収書を整理したり、保存済みの画像を確認したりできます。新しい駐車場の領収書は「精算・PDF」から追加します。</p></div></div>
             <ol class="mini-steps" aria-label="レシートの手順"><li><b>1</b>画像を選択</li><li><b>2</b>読み取り・確認</li><li><b>3</b>保存</li></ol>
@@ -604,7 +632,7 @@
     <div class="loading-overlay" id="loading" style="display:none;"><div class="loading-spinner"></div><div class="loading-text" id="loadingText">処理中...</div></div>
     <dialog id="transferBusy" aria-labelledby="transferBusyText"><p id="transferBusyText" role="status"></p><p>画面を閉じずにお待ちください。</p></dialog>
     <script src="shared/settings-panel.js?v=20261019-15"></script>
-    <script src="shared/app-core.js?v=20261019-14"></script>
+    <script src="shared/app-core.js?v=140"></script>
     <script src="receipt/receipt-image-utils.js"></script>
     <script src="receipt/receipt-scanner.js?v=20261019-15"></script>
     <script src="receipt/receipt-photo-geometry.js?v=20261014-3"></script>
@@ -807,6 +835,7 @@
 </details>
 </section>
 </dialog>
+    <script src="forms/originals.js?v=140"></script>
 </body>
 </html>
 

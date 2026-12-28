@@ -26,7 +26,7 @@ const AppCore = (() => {
 
     // v1.0 - タブ切替
     function switchTab(tabName) {
-        if (!['map', 'receipt', 'expense'].includes(tabName)) return;
+        if (!['map', 'receipt', 'expense', 'originals'].includes(tabName)) return;
         activeTab = tabName;
         document.querySelectorAll('.tab-nav .tab-btn').forEach(btn => {
             const selected = btn.dataset.tab === tabName;
